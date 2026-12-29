@@ -1,0 +1,129 @@
+import CoreLocation
+import SwiftUI
+
+struct RoutePlannerSheet: View {
+    @Binding var start: CLLocationCoordinate2D?
+    @Binding var end: CLLocationCoordinate2D?
+    @Binding var isRouting: Bool
+    let path: [CLLocationCoordinate2D]
+    @State private var departure = Date().addingTimeInterval(300)
+    @State private var name = ""
+    @State private var issue = ""
+    var onBuild: () -> Void
+    var onPlay: () -> Void
+    var onImportGPX: () -> Void
+    var onExportGPX: () -> Void
+    var onUseDrawn: () -> Void
+
+    @EnvironmentObject private var session: SpoofSession
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section("Road route") {
+                    Button("Use current pin / spoof as start") {
+                        start = session.pin ?? session.simulated
+                    }
+                    Button("Use current pin as end") {
+                        end = session.pin
+                    }
+                    LabeledContent("Start") {
+                        Text(coordText(start)).font(.caption.monospaced())
+                    }
+                    LabeledContent("End") {
+                        Text(coordText(end)).font(.caption.monospaced())
+                    }
+                    Button {
+                        onBuild()
+                    } label: {
+                        if isRouting {
+                            ProgressView()
+                        } else {
+                            Label("Build walk/drive route on roads", systemImage: "road.lanes")
+                        }
+                    }
+                    .disabled(isRouting)
+                }
+
+                Section("Playback") {
+                    Picker("Travel", selection: $session.travelMode) {
+                        ForEach(TravelMode.allCases) { mode in Text(mode.title).tag(mode) }
+                    }
+                    HStack {
+                        Slider(value: $session.speedMultiplier, in: 0.25...3, step: 0.05)
+                        Text(String(format: "%.1f km/h", session.travelMode.baseSpeed * session.speedMultiplier * 3.6))
+                            .monospacedDigit()
+                    }
+                    LabeledContent("Route points", value: String(path.count))
+                }
+                Section("Schedule") {
+                    TextField("Route name", text: $name)
+                    DatePicker("Start", selection: $departure, in: Date()...)
+                    Button("Schedule route") {
+                        let trip = Trip(name: name.isEmpty ? session.travelMode.title : name,
+                                        mode: session.travelMode.rawValue,
+                                        path: path.map { Trip.Point(lat: $0.latitude, lon: $0.longitude) },
+                                        start: departure, stopMinutes: session.stopMinutes,
+                                        speed: session.speedMultiplier)
+                        if session.itinerary.add(trip, now: Date()) {
+                            issue = ""
+                            name = ""
+                            departure = departure.addingTimeInterval(3600)
+                        } else {
+                            issue = "Choose a unique future time and a valid route."
+                        }
+                    }.disabled(path.count < 2 || isRouting)
+                    if !issue.isEmpty { Text(issue).foregroundStyle(.orange) }
+                    ForEach(session.itinerary.trips) { trip in
+                        HStack {
+                            VStack(alignment: .leading) {
+                                Text(trip.name)
+                                Text(trip.start, style: .date).font(.caption)
+                                Text(trip.start, style: .time).font(.caption)
+                                Text(trip.stopMinutes > 0 ? "Stop in \(trip.stopMinutes) min" : "No timer").font(.caption)
+                            }
+                            Spacer()
+                            Button("Cancel", role: .destructive) { session.itinerary.remove(trip.id) }
+                                .buttonStyle(.borderless)
+                        }
+                    }
+                    Text("Keep Waypoint running with the tunnel connected. Each start replaces the current route and timer. Starts over a minute late are skipped.").font(.footnote)
+                }
+                Section("Play / draw / GPX") {
+                    Button {
+                        onUseDrawn()
+                    } label: {
+                        Label("Use drawn path from map", systemImage: "pencil.tip")
+                    }
+                    Button(action: onPlay) {
+                        Label("Follow route", systemImage: "play.fill")
+                    }
+                    Button(action: onImportGPX) {
+                        Label("Import GPX", systemImage: "square.and.arrow.down")
+                    }
+                    Button(action: onExportGPX) {
+                        Label("Export GPX", systemImage: "square.and.arrow.up")
+                    }
+                }
+
+                Section {
+                    Text("Walking and running use footpaths. Cycling and driving use car directions. Draw a path or load GPX for a specific bike route.")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .navigationTitle("Routes")
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Done") { dismiss() }
+                }
+            }
+        }
+    }
+
+    private func coordText(_ c: CLLocationCoordinate2D?) -> String {
+        guard let c else { return "—" }
+        return String(format: "%.5f, %.5f", c.latitude, c.longitude)
+    }
+}

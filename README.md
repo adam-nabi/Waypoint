@@ -1,2 +1,36 @@
-# Waypoint
-Open-source iPhone location simulator with route scheduling, GPX playback and automatic stop. Based on Locus.
+# Waypoint for iPhone
+
+Native source fork of ChrisMack32/Locus v1.0.3, MIT. The pairing host still appears as Locus. The previous Windows server is no longer required. This source has not been compiled or tested on hardware. UPSTREAM.md and SETUP.md describe the original app. Their App Store link for LocalDevVPN is obsolete.
+
+The fork adds decimal coordinate entry (type 45.67, -111.05 and press Search), removes the 20-entry recent history cap, keeps favorites manual and updates tunnel guidance. All history stays in app storage until removed. There is no use meter.
+
+## Build
+
+Run `bash fetch-library.sh` once, then open Locus.xcodeproj with Xcode 27.2 or compatible on macOS. Select the Locus target, your signing team and a unique bundle ID. Build for a real iPhone. Alternatively put the contents of this folder including .github in a private GitHub repository and run Build Waypoint from Actions. The artifact contains an unsigned IPA that requires a compatible signer. Hosted runner availability, charges and SDK version depend on the account. The bundled idevice static library comes from the upstream release source.
+
+## On iOS 27
+
+After signing and installing, enable Developer Mode. In the app choose Pair on this iPhone and start pairing. Allow local network. In Settings > Privacy & Security > Developer Mode > Pair with Host select Locus. Only enter your passcode at the iOS system prompt, then enter the app's six-digit code. Never share pairing records. Older iOS versions require initial computer pairing.
+
+On Wi-Fi connect LocalDevVPN if previously obtained. Otherwise an experimental alternative is WireGuard with SideInstaller's Loopback.conf and its local server running. See https://sideinstaller.net/loopback. WireGuard alone is insufficient. Confirm the tunnel routes 10.7.0.1 locally. Continue setup and choose a pin, then Teleport. Check Maps. Stop simulation before closing and verify real location returns. Restart if necessary. Do not rely on simulated positioning for navigation. Disable Developer Mode when finished.
+
+## Controls in this revision
+
+Tap the map or search for a place. Use the bookmark on the pin card to save it. The clock opens history and bookmarks. The large Teleport button sends the selected pin. Stop requests real GPS and cancels current playback. Future schedules remain queued until you cancel them in Routes.
+
+The right-side route button opens the planner. Choose the start pin, dismiss the planner, pick the destination and return to set the end. Build a route, or draw points using the pencil and select Use drawn path. Walking and running use footpath directions. Cycling uses cycling speed with car directions. Use GPX or a drawn path for bike-specific paths. Progress counts route segments. When the route finishes, the final point stays active until Stop or the timer expires.
+
+Tap the timer for automatic stop. Set this before scheduling a route. The schedule saves a copy of the path, mode, speed and timer. A new scheduled trip replaces the current one. Trips more than a minute late are skipped. Reopen the app if suspended. The timer sends a clear request, which can fail if connectivity drops. A timer cannot guarantee restoration when iOS suspends or terminates the app.
+
+## Checks
+
+Run bash Tests/check.sh with Swift 6.2 or compatible. The checks parse all app sources, execute scheduling tests and compile session code against mock device services. They verify route progression, cancellation, pause, resume, automatic stop, refresh after network changes, GPX handling and history retention. These checks passed on Linux. They do not type-check SwiftUI, build the iPhone target, or validate actual pairing or GPS behavior.
+
+The manual Build Waypoint workflow performs these checks and an unsigned Xcode build. The runner needs an iOS SDK supporting Liquid Glass (Xcode 26 or later). Include the hidden .github directory at the repository root. Never commit personal pairing records, provisioning profiles or signing keys.
+
+## Device acceptance checks still needed
+
+1. On a trusted test phone, pair and connect the tunnel. Confirm the pin in Apple Maps, then confirm Stop restores the real fix.
+2. Test a short drawn route and pause, resume and cancel it. Check that movement stays stopped.
+3. Schedule a route two minutes ahead with a one-minute stop timer. Check it first in the foreground, then separately while locked.
+4. Switch from Wi-Fi to cellular, confirm the status and Maps fix, and check Stop. Repeat with a cellular-only launch. Neither case is confirmed.
