@@ -17,7 +17,8 @@ entry = dict(version=version, buildVersion=info['CFBundleVersion'],
              size=path.stat().st_size, sha256=digest, minOSVersion=info['MinimumOSVersion'],
              localizedDescription='Update in place with the same signing account and bundle ID.')
 icon = repo.replace('github.com','raw.githubusercontent.com') + '/main/Locus/Resources/Assets.xcassets/AppIcon.appiconset/AppIcon.png'
-app = dict(name='Waypoint', bundleIdentifier=info['CFBundleIdentifier'], developerName='Waypoint contributors',
+privacy = {k:v for k,v in info.items() if k.startswith('NS') and k.endswith('UsageDescription')}
+app = dict(name='Waypoint', appPermissions=dict(privacy=privacy, entitlements=[]), bundleIdentifier=info['CFBundleIdentifier'], developerName='Waypoint contributors',
            iconURL=icon, localizedDescription='iPhone location testing and route playback.', versions=[entry])
 feed = dict(name='Waypoint', identifier='app.waypoint.updates', apps=[app], iconURL=icon, website=repo)
 pathlib.Path('source.json').write_text(json.dumps(feed, indent=2))

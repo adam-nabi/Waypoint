@@ -272,12 +272,13 @@ struct PlacesView: View {
 }
 
 private struct UpdateControls: View {
+    @EnvironmentObject private var session: SpoofSession
     @EnvironmentObject private var updates: WaypointUpdates
     @AppStorage("waypoint.updateChecks") private var automatic = true
 
     var body: some View {
-        Section("Updates") {
-            Toggle("Automatically check for updates", isOn: $automatic)
+        Section {
+            Toggle("Auto-download updates", isOn: $automatic)
                 .onChange(of: automatic) { _, enabled in
                     if enabled { Task { await updates.check(force: true) } }
                     else { updates.showBanner = false }
@@ -286,10 +287,17 @@ private struct UpdateControls: View {
             Button(updates.checking ? "Checking…" : "Check now") {
                 Task { await updates.check(force: true) }
             }.disabled(updates.checking)
-            if updates.available != nil {
-                Button("Copy siboot update command") { updates.copyCommand() }
-                Text("Use the same signing account. Keep Waypoint installed. Stop playback, close Waypoint and run the copied command in a-Shell mini.").font(.footnote)
+            if let package = updates.package {
+                Button("Update with siboot") { updates.install(session) }
+                    .disabled(session.status != .idle || session.isBusy || updates.checking)
+                ShareLink(item: package) { Label("Save or share verified IPA", systemImage: "square.and.arrow.up") }
+                Button("Copy terminal command") { updates.copyCommand() }
+                Text("Stop any session first. On Wi-Fi with Loopback on, siboot fetches this version again for signing. Use the same account.").font(.footnote)
             }
+            Link("Setup and scheduled updates", destination: WaypointUpdates.guide)
+            ShareLink(item: WaypointUpdates.guide) { Label("Share Waypoint", systemImage: "person.badge.plus") }
+        } header: { Text("Updates") } footer: {
+            Text("Checks GitHub on launch and on return after six hours. Downloads can use cellular data. Your signer completes installation.")
         }
     }
 }

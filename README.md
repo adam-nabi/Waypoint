@@ -1,6 +1,6 @@
 # Waypoint for iPhone
 
-Version 1.0.4 includes an on-device WireGuard helper. Close other loopback servers before using Waypoint.
+**[Install Waypoint or set up updates](INSTALL.md)** · [Latest IPA](https://github.com/adam-nabi/Waypoint/releases/latest/download/Waypoint.ipa) · [Release notes](https://github.com/adam-nabi/Waypoint/releases/latest)
 
 Native source fork of ChrisMack32/Locus v1.0.3, MIT. The pairing host still appears as Locus. The previous Windows server is no longer required. Physical-device compatibility remains under test. UPSTREAM.md and SETUP.md describe the original app. Their App Store link for LocalDevVPN is obsolete.
 

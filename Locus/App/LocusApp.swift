@@ -1,3 +1,4 @@
+import CryptoKit
 import SwiftUI
 import AppIntents
 
@@ -25,7 +26,7 @@ import UIKit
 
 @main
 struct LocusApp: App {
-    @StateObject private var updates = WaypointUpdates()
+    @StateObject private var updates = WaypointUpdates.shared
     @Environment(\.scenePhase) private var phase
     @AppStorage("waypoint.updateChecks") private var automatic = true
     @StateObject private var session = RunningWaypoint.session
@@ -84,21 +85,15 @@ extension Notification.Name {
 
 @MainActor
 final class WaypointUpdates: ObservableObject {
+    static let shared = WaypointUpdates()
     @Published var available: String?
     @Published var checking = false
     @Published var note = "Checks GitHub for new releases."
     @Published var showBanner = false
     private var checked: Date?
-    static let install = "siboot install https://github.com/adam-nabi/Waypoint/releases/latest/download/Waypoint.ipa"
-
-    private struct Feed: Decodable {
-        struct AppEntry: Decodable {
-            struct Release: Decodable { let version: String }
-            let bundleIdentifier: String
-            let versions: [Release]
-        }
-        let apps: [AppEntry]
-    }
+    @Published var package: URL?
+    static let guide = URL(string: WaypointFeed.base + "/blob/main/INSTALL.md")!
+    private var release: WaypointFeed.Release?
 
     func check(force: Bool = false) async {
         guard !checking else { return }
@@ -106,29 +101,84 @@ final class WaypointUpdates: ObservableObject {
         checking = true
         defer { checking = false }
         do {
-            let url = URL(string: "https://github.com/adam-nabi/Waypoint/releases/latest/download/source.json")!
-            let request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 15)
+            let request = URLRequest(url: URL(string: WaypointFeed.source)!, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 15)
             let (data, response) = try await URLSession.shared.data(for: request)
             guard (response as? HTTPURLResponse)?.statusCode == 200, data.count < 100000,
-                  let latest = try JSONDecoder().decode(Feed.self, from: data).apps.first(where: {
-                      $0.bundleIdentifier == "app.waypoint.gpsstudio"
-                  })?.versions.first?.version,
-                  latest.range(of: #"^[0-9]+\.[0-9]+\.[0-9]+$"#, options: .regularExpression) != nil,
                   let current = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String
             else { throw URLError(.badServerResponse) }
+            let latest = try JSONDecoder().decode(WaypointFeed.self, from: data).update(from: current)
+            let folder = URL.cachesDirectory.appendingPathComponent("WaypointUpdates", isDirectory: true)
+            let file = folder.appendingPathComponent("Waypoint.ipa")
+            package = nil
+            release = nil
+            available = nil
+            showBanner = false
+            guard let latest else {
+                try? FileManager.default.removeItem(at: file)
+                checked = Date()
+                note = "Waypoint is up to date."
+                return
+            }
+            note = "Preparing Waypoint " + latest.version + "…"
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            if !Self.matches(file, latest) {
+                let (temp, reply) = try await URLSession.shared.download(from: URL(string: latest.downloadURL)!)
+                defer { try? FileManager.default.removeItem(at: temp) }
+                guard (reply as? HTTPURLResponse)?.statusCode == 200, Self.matches(temp, latest) else {
+                    note = "Update verification failed. Try again later."
+                    return
+                }
+                try? FileManager.default.removeItem(at: file)
+                try FileManager.default.moveItem(at: temp, to: file)
+            }
+            try Task.checkCancellation()
             checked = Date()
-            let newer = latest.compare(current, options: .numeric) == .orderedDescending
-            available = newer ? latest : nil
-            showBanner = newer && (force || UserDefaults.standard.string(forKey: "waypoint.later") != latest)
-            note = newer ? "Version \(latest) is available." : "Waypoint is up to date."
+            release = latest
+            available = latest.version
+            package = file
+            showBanner = force || UserDefaults.standard.string(forKey: "waypoint.later") != latest.version
+            note = "Version " + latest.version + " downloaded and checked. Sign to finish."
         } catch {
-            note = "Couldn’t check GitHub. Try again when online."
+            note = "Couldn’t prepare the update. Check your connection and retry."
+        }
+    }
+
+    private static func matches(_ file: URL, _ release: WaypointFeed.Release) -> Bool {
+        guard let attrs = try? FileManager.default.attributesOfItem(atPath: file.path),
+              (attrs[.size] as? NSNumber)?.intValue == release.size,
+              let bytes = try? Data(contentsOf: file, options: .mappedIfSafe) else { return false }
+        return SHA256.hash(data: bytes).map { String(format: "%02x", $0) }.joined() == release.sha256
+    }
+
+    func install(_ session: SpoofSession) {
+        guard let url = release?.installerURL, !checking, !session.isBusy,
+              session.status == .idle, !session.playing, !session.joystickActive,
+              LocationEngine.prepareForInstaller() else {
+            note = "Stop the session and wait for the update check to finish first."
+            return
+        }
+        UIApplication.shared.open(url) { opened in
+            if !opened { self.note = "Install a-Shell mini and siboot, or save the IPA for your signer." }
         }
     }
 
     func copyCommand() {
-        UIPasteboard.general.string = Self.install
-        note = "Command copied. Stop any session, close Waypoint, then paste into the a-Shell mini terminal."
-        showBanner = false
+        guard let release else { return }
+        UIPasteboard.general.string = "siboot install " + release.downloadURL
+        note = "Stop the session, close Waypoint and paste into a-Shell mini."
+    }
+}
+
+struct WaypointUpdateIntent: AppIntent {
+    static var title: LocalizedStringResource = "Check for Waypoint Update"
+    static var description = IntentDescription("Downloads and checks the latest release. Returns true if a new version is ready and Waypoint is idle.")
+    @MainActor
+    func perform() async throws -> some IntentResult & ReturnsValue<Bool> {
+        let updates = WaypointUpdates.shared
+        let session = RunningWaypoint.session
+        guard !session.isBusy, session.status == .idle else { return .result(value: false) }
+        await updates.check(force: true)
+        let ready = updates.package != nil && !session.isBusy && session.status == .idle && LocationEngine.prepareForInstaller()
+        return .result(value: ready)
     }
 }

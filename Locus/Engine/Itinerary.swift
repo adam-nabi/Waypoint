@@ -72,3 +72,32 @@ struct TunnelFailure {
         }
     }
 }
+
+struct WaypointFeed: Decodable {
+    static let base = "https://github.com/adam-nabi/Waypoint"
+    static let source = base + "/releases/latest/download/source.json"
+    struct Release: Decodable {
+        let version, downloadURL, sha256: String
+        let size: Int
+        var valid: Bool {
+            version.range(of: #"^[0-9]{1,6}\.[0-9]{1,6}\.[0-9]{1,6}$"#, options: .regularExpression) != nil &&
+            version.allSatisfy { "0123456789.".contains($0) } &&
+            downloadURL == WaypointFeed.base + "/releases/download/v" + version + "/Waypoint.ipa" &&
+            sha256.utf8.count == 64 && sha256.allSatisfy { "0123456789abcdef".contains($0) } &&
+            (1...50_000_000).contains(size)
+        }
+        var installerURL: URL? {
+            guard valid else { return nil }
+            let command = "siboot install " + downloadURL
+            guard let encoded = command.addingPercentEncoding(withAllowedCharacters: .alphanumerics) else { return nil }
+            return URL(string: "ashellmini:" + encoded)
+        }
+    }
+    struct Entry: Decodable { let bundleIdentifier: String; let versions: [Release] }
+    let apps: [Entry]
+    func update(from current: String) throws -> Release? {
+        guard let latest = apps.first(where: { $0.bundleIdentifier == "app.waypoint.gpsstudio" })?.versions.first,
+              latest.valid else { throw URLError(.badServerResponse) }
+        return latest.version.compare(current, options: .numeric) == .orderedDescending ? latest : nil
+    }
+}

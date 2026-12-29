@@ -74,6 +74,14 @@ enum LocationEngine {
 
     static var isSessionActive: Bool { locationSimulation != nil }
 
+    static func prepareForInstaller() -> Bool {
+        queue.sync {
+            guard locationSimulation == nil else { return false }
+            releaseHelper()
+            return true
+        }
+    }
+
     static func connect(latitude: Double, longitude: Double, pairingPath: String, deviceIP: String) -> Result<Void, LocationEngineError> {
         idevice_set_global_timeout(15)
         defer { idevice_set_global_timeout(5) }
