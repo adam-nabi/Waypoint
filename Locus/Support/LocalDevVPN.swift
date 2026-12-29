@@ -49,6 +49,10 @@ enum LocalDevVPN {
     }
 
     /// UDP `connect` sends nothing. The kernel only picks the source address for the route.
+    static var usesLoopback: Bool {
+        TunnelConfig.targetIP == "10.7.0.1" && udpRouteSourceAddress(for: "10.7.0.1") == "10.7.0.10"
+    }
+
     private static func udpRouteSourceAddress(for host: String) -> String? {
         let fd = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP)
         guard fd >= 0 else { return nil }

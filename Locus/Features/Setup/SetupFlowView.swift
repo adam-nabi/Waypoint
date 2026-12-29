@@ -312,7 +312,7 @@ struct SetupFlowView: View {
 
                     Text(localDevVPNInstalled
                          ? "LocalDevVPN is installed. Open it to turn on the private tunnel Waypoint needs, then come back here."
-                         : "Waypoint needs a local tunnel. If you already own LocalDevVPN, restore it from Purchases. Otherwise try WireGuard with SideInstaller. Compatibility is unverified.")
+                         : "Waypoint needs a local tunnel. If you already own LocalDevVPN, restore it from Purchases. Otherwise use WireGuard with Loopback.conf. Waypoint provides the local helper.")
                         .font(.body)
                         .foregroundStyle(.secondary)
                         .multilineTextAlignment(.center)
@@ -325,7 +325,7 @@ struct SetupFlowView: View {
                         tipRow(systemImage: "power.circle.fill", title: "Connect", detail: "Tap below to open it and start the tunnel. You’ll bounce back to Waypoint.")
                     } else {
                         tipRow(systemImage: "arrow.down.app.fill", title: "Install", detail: "Get WireGuard and the SideInstaller loopback profile.")
-                        tipRow(systemImage: "power.circle.fill", title: "Connect", detail: "Start the SideInstaller loopback server and enable the WireGuard profile on Wi-Fi.")
+                        tipRow(systemImage: "power.circle.fill", title: "Connect", detail: "Close a-Shell mini and SideInstaller. Enable WireGuard Loopback on Wi-Fi.")
                     }
                     tipRow(systemImage: "wifi", title: "First teleport on Wi‑Fi", detail: "Start your first teleport while on Wi‑Fi. After that, it can keep working on cellular.")
                 }

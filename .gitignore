@@ -9,3 +9,6 @@ outputs/
 *.ipa
 Payload/
 Vendor/idevice/libidevice_ffi.a
+
+Vendor/idevice/libem_proxy.a
+Vendor/idevice/EMProxy/

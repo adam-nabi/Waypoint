@@ -1,6 +1,8 @@
 # Waypoint for iPhone
 
-Native source fork of ChrisMack32/Locus v1.0.3, MIT. The pairing host still appears as Locus. The previous Windows server is no longer required. This source has not been compiled or tested on hardware. UPSTREAM.md and SETUP.md describe the original app. Their App Store link for LocalDevVPN is obsolete.
+Version 1.0.4 includes an on-device WireGuard helper. Close other loopback servers before using Waypoint.
+
+Native source fork of ChrisMack32/Locus v1.0.3, MIT. The pairing host still appears as Locus. The previous Windows server is no longer required. Physical-device compatibility remains under test. UPSTREAM.md and SETUP.md describe the original app. Their App Store link for LocalDevVPN is obsolete.
 
 The fork adds decimal coordinate entry (type 45.67, -111.05 and press Search), removes the 20-entry recent history cap, keeps favorites manual and updates tunnel guidance. All history stays in app storage until removed. There is no use meter.
 
@@ -12,7 +14,7 @@ Run `bash fetch-library.sh` once, then open Locus.xcodeproj with Xcode 27.2 or c
 
 After signing and installing, enable Developer Mode. In the app choose Pair on this iPhone and start pairing. Allow local network. In Settings > Privacy & Security > Developer Mode > Pair with Host select Locus. Only enter your passcode at the iOS system prompt, then enter the app's six-digit code. Never share pairing records. Older iOS versions require initial computer pairing.
 
-On Wi-Fi connect LocalDevVPN if previously obtained. Otherwise an experimental alternative is WireGuard with SideInstaller's Loopback.conf and its local server running. See https://sideinstaller.net/loopback. WireGuard alone is insufficient. Confirm the tunnel routes 10.7.0.1 locally. Continue setup and choose a pin, then Teleport. Check Maps. Stop simulation before closing and verify real location returns. Restart if necessary. Do not rely on simulated positioning for navigation. Disable Developer Mode when finished.
+On Wi-Fi connect LocalDevVPN if previously obtained. Otherwise use WireGuard with SideInstaller’s Loopback.conf. Close a-Shell, SideInstaller and SideStore before using Waypoint. See https://sideinstaller.net/loopback. WireGuard alone is insufficient. Confirm the tunnel routes 10.7.0.1 locally. Continue setup and choose a pin, then Teleport. Check Maps. Stop simulation before closing and verify real location returns. Restart if necessary. Do not rely on simulated positioning for navigation. Disable Developer Mode when finished.
 
 ## Controls in this revision
 
@@ -34,3 +36,7 @@ The manual Build Waypoint workflow performs these checks and an unsigned Xcode b
 2. Test a short drawn route and pause, resume and cancel it. Check that movement stays stopped.
 3. Schedule a route two minutes ahead with a one-minute stop timer. Check it first in the foreground, then separately while locked.
 4. Switch from Wi-Fi to cellular, confirm the status and Maps fix, and check Stop. Repeat with a cellular-only launch. Neither case is confirmed.
+
+## Source and licensing
+
+This distribution links [SideStore EMProxy v0.9.3](https://github.com/SideStore/em_proxy/tree/v0.9.3) under GNU AGPLv3. The combined application is distributed under AGPLv3 (COPYING). Locus retains its original MIT notice (LICENSE). The linked EMProxy source, Cargo.lock and build scripts are in the tagged repository. The unmodified library is fetched by fetch-library.sh. [Download its corresponding source](https://codeload.github.com/SideStore/em_proxy/zip/refs/tags/v0.9.3).

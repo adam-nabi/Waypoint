@@ -1,7 +1,10 @@
 import Foundation
 import idevice
+import EMProxy
 
 enum LocationEngineError: LocalizedError {
+    case helper(Int32)
+    case tunnelDetails(Int32, Int32)
     case invalidIP
     case pairingRead
     case tunnelCreate
@@ -13,9 +16,12 @@ enum LocationEngineError: LocalizedError {
 
     var errorDescription: String? {
         switch self {
+        case .helper(-4): return "Another app has the WireGuard port. Close a-Shell mini, SideInstaller and SideStore. Leave WireGuard Loopback on, then retry."
+        case .helper(let code): return "WireGuard helper could not start (\(code)). Restart Waypoint and check Loopback."
+        case .tunnelDetails(let code, let sub): return "Developer tunnel failed (\(code)/\(sub)). Check Local Network access and Developer Mode. If WireGuard is on, toggle Loopback off and on, then retry on Wi-Fi."
         case .invalidIP: return "Tunnel IP is invalid. Check Settings → Tunnel IP (usually 10.7.0.1)."
         case .pairingRead: return "Could not read the RPPairing file. Generate one with idevice_pair in RPPairing mode."
-        case .tunnelCreate: return "Could not open the developer tunnel. Is LocalDevVPN connected on Wi‑Fi?"
+        case .tunnelCreate: return "Could not open the developer tunnel. Check WireGuard Loopback and Wi-Fi."
         case .remoteServer: return "Connected to the tunnel but RemoteXPC handshake failed."
         case .simulationCreate: return "Could not open Apple’s location simulation service."
         case .locationSet: return "Failed to set simulated coordinates."
@@ -42,6 +48,16 @@ enum LocationEngineError: LocalizedError {
 enum LocationEngine {
     private static let queue = DispatchQueue(label: "com.chrismack.locus.location", qos: .userInitiated)
 
+    private static var tunnelError: LocationEngineError?
+    private static var helperRunning = false
+
+    private static func releaseHelper() {
+        if helperRunning {
+            _ = stop_emotional_damage()
+            helperRunning = false
+        }
+    }
+
     private static var adapter: OpaquePointer?
     private static var handshake: OpaquePointer?
     private static var remoteServer: OpaquePointer?
@@ -61,8 +77,17 @@ enum LocationEngine {
     static func set(latitude: Double, longitude: Double, pairingPath: String, deviceIP: String) -> Result<Void, LocationEngineError> {
         var result: Result<Void, LocationEngineError> = .failure(.locationSet)
         queue.sync {
+            tunnelError = nil
+            if LocalDevVPN.usesLoopback && !helperRunning {
+                let rc = start_emotional_damage("127.0.0.1:51820")
+                guard rc == 0 else {
+                    result = .failure(.helper(rc))
+                    return
+                }
+                helperRunning = true
+            }
             let code = setLocked(latitude: latitude, longitude: longitude, pairingPath: pairingPath, deviceIP: deviceIP)
-            result = code == ok ? .success(()) : .failure(.from(code: code))
+            result = code == ok ? .success(()) : .failure(tunnelError ?? .from(code: code))
         }
         return result
     }
@@ -71,6 +96,7 @@ enum LocationEngine {
         var result: Result<Void, LocationEngineError> = .failure(.notActive)
         queue.sync {
             let code = clearLocked()
+            releaseHelper()
             result = code == ok ? .success(()) : .failure(.from(code: code))
         }
         return result
@@ -106,6 +132,7 @@ enum LocationEngine {
         }
 
         var address = sockaddr_in()
+        address.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
         address.sin_family = sa_family_t(AF_INET)
         address.sin_port = in_port_t(49152).bigEndian
         let inetResult = deviceIP.withCString { inet_pton(AF_INET, $0, &address.sin_addr) }
@@ -134,6 +161,7 @@ enum LocationEngine {
             }
         }
         if let providerError {
+            tunnelError = .tunnelDetails(providerError.pointee.code, providerError.pointee.sub_code)
             idevice_error_free(providerError)
             cleanup()
             return tunnelCreate

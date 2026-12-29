@@ -75,6 +75,7 @@ struct SettingsView: View {
                         Text(LocalDevVPN.isConnected ? "Connected" : "Not connected")
                             .foregroundStyle(LocalDevVPN.isConnected ? LocusTheme.statusGood : LocusTheme.statusWarn)
                     }
+                    LabeledContent("VPN route", value: LocalDevVPN.usesLoopback ? "WireGuard Loopback" : "Other or inactive")
                     Button("Save tunnel IP") {
                         TunnelConfig.setTargetIP(tunnelIP)
                     }
@@ -93,7 +94,7 @@ struct SettingsView: View {
                 } header: {
                     Text("Tunnel")
                 } footer: {
-                    Text("Connect LocalDevVPN before teleporting. Default tunnel IP is 10.7.0.1. Start a spoof on Wi‑Fi first; it can keep working on cellular afterward.")
+                    Text("Use Wi-Fi and WireGuard Loopback with 10.7.0.1. Close other loopback helpers before teleporting. Stop before reopening your installer.")
                 }
 
                 Section("Privacy") {
@@ -103,9 +104,10 @@ struct SettingsView: View {
                 }
 
                 Section("About") {
+                    Link("Source code and licenses", destination: URL(string: "https://github.com/adam-nabi/Waypoint")!)
                     LabeledContent("Version", value: appVersion)
                     LabeledContent("Engine", value: "idevice DVT location simulation")
-                    Text("Locus is free and open source (MIT). Location injection uses the MIT-licensed idevice FFI.")
+                    Text("Waypoint includes Locus (MIT) and SideStore EMProxy (AGPLv3).")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                 }
