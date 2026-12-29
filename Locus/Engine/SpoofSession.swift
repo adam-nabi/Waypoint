@@ -15,7 +15,7 @@ enum TravelMode: String, CaseIterable, Identifiable {
         case .run: return "Run"
         case .cycle: return "Cycle"
         case .drive: return "Drive"
-        case .turbo: return "Drive • 1,000 mph"
+        case .turbo: return "High-speed drive"
         }
     }
 
@@ -99,8 +99,10 @@ final class SpoofSession: ObservableObject {
     }
     @Published var network = ""
     @Published var speedMultiplier = 1.0
+    @Published var turboMPH = 1000.0
+
     var playbackSpeed: Double {
-        travelMode == .turbo ? travelMode.baseSpeed : max(0.1, travelMode.baseSpeed * speedMultiplier)
+        travelMode == .turbo ? turboMPH * 0.44704 : max(0.1, travelMode.baseSpeed * speedMultiplier)
     }
     @Published var paused = false
     @Published var playing = false
@@ -190,6 +192,7 @@ final class SpoofSession: ObservableObject {
             }
             travelMode = mode
             speedMultiplier = trip.speed
+            if mode == .turbo { turboMPH = trip.turboMPH ?? 1000 }
             stopMinutes = trip.stopMinutes
             followRoute(trip.path.map { CLLocationCoordinate2D(latitude: $0.lat, longitude: $0.lon) }, pairing: pairing)
         }

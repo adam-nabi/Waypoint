@@ -14,7 +14,10 @@ struct Trip: Codable, Identifiable {
     let stopMinutes: Int
     let speed: Double
 
+    var turboMPH: Double? = nil
+
     var valid: Bool {
+        (turboMPH.map { (100...10000).contains($0) } ?? true) &&
         path.count >= 2 && path.allSatisfy { $0.valid } && speed > 0 &&
         speed.isFinite && stopMinutes >= 0
     }

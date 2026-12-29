@@ -240,9 +240,12 @@ struct BottomControlsView: View {
                             }
                         }
                     } label: {
-                        Label(session.travelMode == .turbo ? "1,000 mph" : session.travelMode.title, systemImage: session.travelMode.icon)
+                        Label(session.travelMode.title, systemImage: session.travelMode.icon)
                             .font(.subheadline.bold()).lineLimit(1)
                     }
+                }
+                if session.travelMode == .turbo {
+                    DrivingSpeedSlider(mph: $session.turboMPH)
                 }
                 if let deadline = session.itinerary.stopAt {
                     HStack { Text("Automatic stop"); Spacer(); Text(deadline, style: .timer).monospacedDigit() }
@@ -331,5 +334,25 @@ struct IconButton: View {
         .buttonStyle(.plain)
         .locusGlass(.interactive, in: Circle())
         .foregroundStyle(.primary)
+    }
+}
+
+struct DrivingSpeedSlider: View {
+    @Binding var mph: Double
+
+    var body: some View {
+        VStack(spacing: 3) {
+            LabeledContent("Driving speed", value: "\(Int(mph).formatted()) mph")
+                .font(.subheadline).monospacedDigit()
+            Slider(value: $mph, in: 100...10000, step: 100)
+                .accessibilityLabel("Driving speed")
+                .accessibilityValue("\(Int(mph)) miles per hour")
+            HStack {
+                Text("100 mph")
+                Spacer()
+                Text("10,000 mph")
+            }
+            .font(.caption2).foregroundStyle(.secondary)
+        }
     }
 }

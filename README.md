@@ -18,7 +18,7 @@ On Wi-Fi connect LocalDevVPN if previously obtained. Otherwise use WireGuard wit
 
 ## Controls in this revision
 
-Choose **Drive • 1,000 mph** from the map travel menu or the route planner’s Travel picker for simulated high-speed driving. Routes target 447.04 m/s, and the joystick reaches that speed at full deflection. Choose **Drive** to restore normal speed controls.
+Choose **High-speed drive** from the map travel menu or the route planner’s Travel picker for simulated high-speed driving. Adjust the driving speed slider from 100 to 10,000 mph in 100 mph steps. Routes use the selected speed and the joystick reaches it at full deflection. Choose **Drive** to restore normal speed controls.
 
 Tap the map or search for a place. Use the bookmark on the pin card to save it. The clock opens history and bookmarks. The large Teleport button sends the selected pin. Stop requests real GPS and cancels current playback. Future schedules remain queued until you cancel them in Routes.
 

@@ -73,7 +73,7 @@ struct RoutePlannerSheet: View {
                         ForEach(TravelMode.allCases) { mode in Text(mode.title).tag(mode) }
                     }
                     if session.travelMode == .turbo {
-                        LabeledContent("Fixed speed", value: "1,000 mph")
+                        DrivingSpeedSlider(mph: $session.turboMPH)
                     } else {
                         HStack {
                             Slider(value: $session.speedMultiplier, in: 0.25...3, step: 0.05)
@@ -94,7 +94,8 @@ struct RoutePlannerSheet: View {
                                         mode: session.travelMode.rawValue,
                                         path: path.map { Trip.Point(lat: $0.latitude, lon: $0.longitude) },
                                         start: departure, stopMinutes: session.stopMinutes,
-                                        speed: session.speedMultiplier)
+                                        speed: session.speedMultiplier,
+                                        turboMPH: session.travelMode == .turbo ? session.turboMPH : nil)
                         if session.itinerary.add(trip, now: Date()) {
                             scheduleIssue = ""
                             name = ""

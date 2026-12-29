@@ -102,7 +102,12 @@ enum LocationEngine {
         session.stop(pairing:pair)
         session.travelMode = .turbo
         session.speedMultiplier = 0.25
-        precondition(session.playbackSpeed == 447.04)
+        for mph in [100.0, 1000.0, 5700.0, 10000.0] {
+            session.turboMPH = mph
+            precondition(abs(session.playbackSpeed - mph * 1609.344 / 3600) < 0.000001)
+        }
+        session.turboMPH = 1000
+        precondition(abs(session.playbackSpeed - 447.04) < 0.000001)
         precondition(session.travelMode.mkTransportType == .automobile)
         precondition(TravelMode(rawValue: "turbo") == .turbo)
         // Two 111 m legs with hundreds of short segments and a duplicate corner.
