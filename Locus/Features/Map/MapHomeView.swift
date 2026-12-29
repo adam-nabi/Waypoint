@@ -135,6 +135,10 @@ struct MapHomeView: View {
                 end: $routeEnd,
                 isRouting: $isRouting,
                 path: routeCoords.isEmpty ? drawnPath : routeCoords,
+                onDirect: { points in
+                    routeCoords = points
+                    drawMode = false
+                },
                 onBuild: buildRoadRoute,
                 onPlay: playRoute,
                 onImportGPX: {

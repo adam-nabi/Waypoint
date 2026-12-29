@@ -101,3 +101,32 @@ struct WaypointFeed: Decodable {
         return latest.version.compare(current, options: .numeric) == .orderedDescending ? latest : nil
     }
 }
+
+// Local great-circle samples keep playback and GPX export independent of road data.
+extension Itinerary {
+    static func direct(from start: Trip.Point, to end: Trip.Point) -> [Trip.Point] {
+        guard start.valid, end.valid else { return [] }
+        let rad = Double.pi / 180
+        let a = start.lat * rad, b = end.lat * rad
+        let delta = (end.lon - start.lon) * rad
+        let east = sin(delta) * cos(b)
+        let north = cos(a) * sin(b) - sin(a) * cos(b) * cos(delta)
+        let dot = sin(a) * sin(b) + cos(a) * cos(b) * cos(delta)
+        let angle = atan2(hypot(east, north), dot)
+        guard angle > 1e-12 else { return [] }
+        let heading = hypot(east, north) < 1e-14 ? Double.pi / 2 : atan2(east, north)
+        let count = max(1, Int(ceil(angle * 6371000 / 5000)))
+        var result = [start]
+        for i in 1..<count {
+            let arc = angle * Double(i) / Double(count)
+            let up = sin(a) * cos(arc) + cos(a) * sin(arc) * cos(heading)
+            let x = cos(a) * cos(arc) - sin(a) * sin(arc) * cos(heading)
+            let y = sin(arc) * sin(heading)
+            let lat = atan2(up, hypot(x,y)) / rad
+            let lon = (start.lon + atan2(y,x) / rad + 540).truncatingRemainder(dividingBy: 360) - 180
+            result.append(.init(lat: lat, lon: lon))
+        }
+        result.append(end)
+        return result
+    }
+}

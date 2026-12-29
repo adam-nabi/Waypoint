@@ -47,3 +47,13 @@ for bad in [url+"?extra",url+";echo",url.replacingOccurrences(of:"github.com",wi
 }
 precondition(!WaypointFeed.Release(version:"1.0.10",downloadURL:url,sha256:"bad",size:1).valid)
 print("Update feed checks passed")
+
+let ocean = Itinerary.direct(from: .init(lat: 40, lon: -70), to: .init(lat: 50, lon: -10))
+precondition(ocean.count > 2 && ocean.allSatisfy { $0.valid })
+precondition(ocean.first?.lon == -70 && ocean.last?.lon == -10)
+let crossing = Itinerary.direct(from: .init(lat: 0, lon: 179), to: .init(lat: 0, lon: -179))
+precondition(crossing.allSatisfy { abs($0.lon) >= 179 && abs($0.lat) < 0.0001 })
+precondition(Itinerary.direct(from: .init(lat: 0, lon: 0), to: .init(lat: 0, lon: 0)).isEmpty)
+precondition(Itinerary.direct(from: .init(lat: 0, lon: 0), to: .init(lat: 0, lon: 0.001)).count == 2)
+precondition(Itinerary.direct(from: .init(lat: 0, lon: 0), to: .init(lat: 0, lon: 180)).allSatisfy { $0.valid })
+print("Direct route checks passed")

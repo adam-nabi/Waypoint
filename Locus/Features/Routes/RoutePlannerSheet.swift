@@ -9,6 +9,8 @@ struct RoutePlannerSheet: View {
     @State private var departure = Date().addingTimeInterval(300)
     @State private var name = ""
     @State private var issue = ""
+    @State private var scheduleIssue = ""
+    var onDirect: ([CLLocationCoordinate2D]) -> Void
     var onBuild: () -> Void
     var onPlay: () -> Void
     var onImportGPX: () -> Void
@@ -21,7 +23,7 @@ struct RoutePlannerSheet: View {
     var body: some View {
         NavigationStack {
             List {
-                Section("Road route") {
+                Section("Point to point") {
                     Button("Use current pin / spoof as start") {
                         start = session.pin ?? session.simulated
                     }
@@ -35,6 +37,26 @@ struct RoutePlannerSheet: View {
                         Text(coordText(end)).font(.caption.monospaced())
                     }
                     Button {
+                        guard let a = start ?? session.simulated, let b = end ?? session.pin else {
+                            issue = "Select a start pin, then choose a destination on the map."
+                            return
+                        }
+                        let points = Itinerary.direct(from: .init(lat: a.latitude, lon: a.longitude),
+                                                      to: .init(lat: b.latitude, lon: b.longitude))
+                        guard points.count > 1 else {
+                            issue = "Choose two different points."
+                            return
+                        }
+                        start = a
+                        end = b
+                        issue = ""
+                        onDirect(points.map { CLLocationCoordinate2D(latitude: $0.lat, longitude: $0.lon) })
+                    } label: {
+                        Label("Build direct route", systemImage: "arrow.up.right")
+                    }.disabled(isRouting)
+                    if !issue.isEmpty { Text(issue).foregroundStyle(.orange) }
+                    Button {
+                        issue = ""
                         onBuild()
                     } label: {
                         if isRouting {
@@ -60,6 +82,9 @@ struct RoutePlannerSheet: View {
                         }
                     }
                     LabeledContent("Route points", value: String(path.count))
+                    Button(action: onPlay) {
+                        Label("Follow route", systemImage: "play.fill")
+                    }.disabled(path.count < 2 || isRouting)
                 }
                 Section("Schedule") {
                     TextField("Route name", text: $name)
@@ -71,14 +96,14 @@ struct RoutePlannerSheet: View {
                                         start: departure, stopMinutes: session.stopMinutes,
                                         speed: session.speedMultiplier)
                         if session.itinerary.add(trip, now: Date()) {
-                            issue = ""
+                            scheduleIssue = ""
                             name = ""
                             departure = departure.addingTimeInterval(3600)
                         } else {
-                            issue = "Choose a unique future time and a valid route."
+                            scheduleIssue = "Choose a unique future time and a valid route."
                         }
                     }.disabled(path.count < 2 || isRouting)
-                    if !issue.isEmpty { Text(issue).foregroundStyle(.orange) }
+                    if !scheduleIssue.isEmpty { Text(scheduleIssue).foregroundStyle(.orange) }
                     ForEach(session.itinerary.trips) { trip in
                         HStack {
                             VStack(alignment: .leading) {
@@ -94,14 +119,11 @@ struct RoutePlannerSheet: View {
                     }
                     Text("Keep Waypoint running with the tunnel connected. Each start replaces the current route and timer. Starts over a minute late are skipped.").font(.footnote)
                 }
-                Section("Play / draw / GPX") {
+                Section("Draw / GPX") {
                     Button {
                         onUseDrawn()
                     } label: {
                         Label("Use drawn path from map", systemImage: "pencil.tip")
-                    }
-                    Button(action: onPlay) {
-                        Label("Follow route", systemImage: "play.fill")
                     }
                     Button(action: onImportGPX) {
                         Label("Import GPX", systemImage: "square.and.arrow.down")
@@ -112,7 +134,7 @@ struct RoutePlannerSheet: View {
                 }
 
                 Section {
-                    Text("Walking and running use footpaths. Cycling and driving use car directions. Draw a path or load GPX for a specific bike route.")
+                    Text("Direct routes cross water and terrain without roads. On roads, walking and running use footpaths. Cycling and driving use car directions. Draw a path or load GPX for a specific bike route.")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                 }
