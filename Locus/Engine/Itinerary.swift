@@ -47,3 +47,28 @@ struct Itinerary: Codable {
         return (start + delta * fraction + 540).truncatingRemainder(dividingBy: 360) - 180
     }
 }
+
+// Classify only known markers. Never present or persist pairing record contents.
+struct TunnelFailure {
+    let hint: String
+    let retry: Bool
+
+    init(_ detail: String) {
+        let text = detail.lowercased()
+        let timeout = text.contains("timeout") || text.contains("timed out")
+        retry = timeout
+        if text.contains("tls tunnel:") {
+            hint = "Pairing succeeded. The second connection " + (timeout ? "timed out." : "failed.") + " Restart the iPhone, turn Loopback back on and retry on Wi-Fi."
+        } else if text.contains("connect:") {
+            hint = "The pairing service " + (timeout ? "timed out." : "was unreachable.") + " Check WireGuard Loopback and Waypoint’s Local Network permission. Close other loopback apps."
+        } else if text.contains("pair-verify") || text.contains("pair verify") || text.contains("not paired") {
+            hint = "Pair verification failed. Use Pair on this iPhone in Waypoint settings."
+        } else if text.contains("permission denied") || text.contains("operation not permitted") {
+            hint = "Access denied. Check Waypoint in Settings → Privacy & Security → Local Network."
+        } else if timeout {
+            hint = "Developer service timed out. Check Developer Mode and retry on Wi-Fi."
+        } else {
+            hint = "Developer service returned an internal error. Check Developer Mode and the saved pairing in Waypoint settings."
+        }
+    }
+}

@@ -274,7 +274,7 @@ struct BottomControlsView: View {
                     guard let pin = session.pin else { return }
                     session.teleport(to: pin, pairing: pairing)
                 } label: {
-                    Label("Teleport", systemImage: "scope")
+                    Label(session.isBusy ? "Connecting…" : "Teleport", systemImage: "scope")
                         .font(.headline).frame(maxWidth: .infinity, minHeight: 54)
                         .background(LinearGradient(colors: [.cyan, LocusTheme.accent], startPoint: .top, endPoint: .bottom), in: RoundedRectangle(cornerRadius: 18))
                         .foregroundStyle(.black)

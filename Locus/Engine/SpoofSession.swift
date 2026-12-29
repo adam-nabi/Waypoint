@@ -140,6 +140,7 @@ final class SpoofSession: ObservableObject {
     }
 
     func checkClock(_ pairing: PairingStore) {
+        guard !isBusy else { return }
         let now = Date()
         switch itinerary.next(now: now) {
         case .wait: return
@@ -172,6 +173,7 @@ final class SpoofSession: ObservableObject {
     }
 
     func teleport(to coordinate: CLLocationCoordinate2D, pairing: PairingStore) {
+        guard !isBusy, CLLocationCoordinate2DIsValid(coordinate) else { return }
         guard pairing.hasPairingFile else {
             lastError = "Import an RPPairing file in Settings first."
             return
@@ -179,6 +181,21 @@ final class SpoofSession: ObservableObject {
         cancelPlayback()
         stopJoystick()
         pin = coordinate
+        if simulated == nil {
+            let path = pairing.pairingPath
+            let ip = TunnelConfig.targetIP
+            isBusy = true
+            status = .connecting
+            lastError = nil
+            Task {
+                let outcome = await Task.detached(priority: .userInitiated) {
+                    LocationEngine.connect(latitude: coordinate.latitude, longitude: coordinate.longitude, pairingPath: path, deviceIP: ip)
+                }.value
+                self.finish(outcome, coordinate: coordinate, pairing: pairing, markRecent: true)
+                if self.isSpoofing { self.armTimer() }
+            }
+            return
+        }
         apply(coordinate, pairing: pairing, markRecent: true)
         if isSpoofing { armTimer() }
     }
@@ -218,6 +235,7 @@ final class SpoofSession: ObservableObject {
     }
 
     func startJoystick(pairing: PairingStore) {
+        guard !isBusy else { return }
         guard pairing.hasPairingFile else {
             lastError = "Import an RPPairing file in Settings first."
             return
@@ -254,6 +272,7 @@ final class SpoofSession: ObservableObject {
     }
 
     func followRoute(_ coordinates: [CLLocationCoordinate2D], pairing: PairingStore) {
+        guard !isBusy else { return }
         guard pairing.hasPairingFile, coordinates.count >= 2,
               coordinates.allSatisfy({ CLLocationCoordinate2DIsValid($0) }) else {
             lastError = "Check pairing and select at least two valid points."
@@ -384,6 +403,10 @@ final class SpoofSession: ObservableObject {
             pairingPath: pairing.pairingPath,
             deviceIP: TunnelConfig.targetIP
         )
+        finish(result, coordinate: coordinate, pairing: pairing, markRecent: markRecent)
+    }
+
+    private func finish<E: Error>(_ result: Result<Void, E>, coordinate: CLLocationCoordinate2D, pairing: PairingStore, markRecent: Bool) {
         isBusy = false
         switch result {
         case .success:

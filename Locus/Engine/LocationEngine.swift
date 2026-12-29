@@ -4,7 +4,7 @@ import EMProxy
 
 enum LocationEngineError: LocalizedError {
     case helper(Int32)
-    case tunnelDetails(Int32, Int32)
+    case tunnelDetails(Int32, Int32, TunnelFailure)
     case invalidIP
     case pairingRead
     case tunnelCreate
@@ -18,7 +18,7 @@ enum LocationEngineError: LocalizedError {
         switch self {
         case .helper(-4): return "Another app has the WireGuard port. Close a-Shell mini, SideInstaller and SideStore. Leave WireGuard Loopback on, then retry."
         case .helper(let code): return "WireGuard helper could not start (\(code)). Restart Waypoint and check Loopback."
-        case .tunnelDetails(let code, let sub): return "Developer tunnel failed (\(code)/\(sub)). Check Local Network access and Developer Mode. If WireGuard is on, toggle Loopback off and on, then retry on Wi-Fi."
+        case .tunnelDetails(let code, let sub, let failure): return "\(failure.hint) (\(code)/\(sub))"
         case .invalidIP: return "Tunnel IP is invalid. Check Settings → Tunnel IP (usually 10.7.0.1)."
         case .pairingRead: return "Could not read the RPPairing file. Generate one with idevice_pair in RPPairing mode."
         case .tunnelCreate: return "Could not open the developer tunnel. Check WireGuard Loopback and Wi-Fi."
@@ -73,6 +73,17 @@ enum LocationEngine {
     private static let locationClear: Int32 = 12
 
     static var isSessionActive: Bool { locationSimulation != nil }
+
+    static func connect(latitude: Double, longitude: Double, pairingPath: String, deviceIP: String) -> Result<Void, LocationEngineError> {
+        idevice_set_global_timeout(15)
+        defer { idevice_set_global_timeout(5) }
+        let first = set(latitude: latitude, longitude: longitude, pairingPath: pairingPath, deviceIP: deviceIP)
+        if case .failure(.tunnelDetails(_, _, let failure)) = first, failure.retry {
+            Thread.sleep(forTimeInterval: 0.6)
+            return set(latitude: latitude, longitude: longitude, pairingPath: pairingPath, deviceIP: deviceIP)
+        }
+        return first
+    }
 
     static func set(latitude: Double, longitude: Double, pairingPath: String, deviceIP: String) -> Result<Void, LocationEngineError> {
         var result: Result<Void, LocationEngineError> = .failure(.locationSet)
@@ -161,7 +172,8 @@ enum LocationEngine {
             }
         }
         if let providerError {
-            tunnelError = .tunnelDetails(providerError.pointee.code, providerError.pointee.sub_code)
+            let message = providerError.pointee.message.map { String(cString: $0) } ?? ""
+            tunnelError = .tunnelDetails(providerError.pointee.code, providerError.pointee.sub_code, TunnelFailure(message))
             idevice_error_free(providerError)
             cleanup()
             return tunnelCreate

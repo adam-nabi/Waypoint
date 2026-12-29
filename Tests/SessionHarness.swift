@@ -20,6 +20,9 @@ enum LocationEngine {
     static var isSessionActive = false
     static var calls = 0
     static var clears = 0
+    static func connect(latitude: Double, longitude: Double, pairingPath: String, deviceIP: String) -> Result<Void,NSError> {
+        set(latitude: latitude, longitude: longitude, pairingPath: pairingPath, deviceIP: deviceIP)
+    }
     static func set(latitude: Double, longitude: Double, pairingPath: String, deviceIP: String) -> Result<Void,NSError> {
         isSessionActive = true
         calls += 1
@@ -48,7 +51,10 @@ enum LocationEngine {
         let mixedPoints = try GPXCodec.decode(Data(mixed.utf8))
         precondition(mixedPoints.count == 2 && mixedPoints.first?.latitude == 2)
         session.teleport(to:a,pairing:pair)
-        precondition(session.isSpoofing)
+        precondition(session.isBusy)
+        session.teleport(to:b,pairing:pair)
+        for _ in 0..<100 where session.isBusy { try await Task.sleep(nanoseconds: 10_000_000) }
+        precondition(session.isSpoofing && session.simulated?.latitude == a.latitude && LocationEngine.calls == 1)
         session.refreshConnection(pair)
         precondition(LocationEngine.calls == 2)
         session.followRoute([a,b],pairing:pair)
