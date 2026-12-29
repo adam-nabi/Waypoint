@@ -5,7 +5,7 @@ import UIKit
 import UserNotifications
 
 enum TravelMode: String, CaseIterable, Identifiable {
-    case walk, run, cycle, drive
+    case walk, run, cycle, drive, turbo
 
     var id: String { rawValue }
 
@@ -15,6 +15,7 @@ enum TravelMode: String, CaseIterable, Identifiable {
         case .run: return "Run"
         case .cycle: return "Cycle"
         case .drive: return "Drive"
+        case .turbo: return "Drive • 1,000 mph"
         }
     }
 
@@ -24,6 +25,7 @@ enum TravelMode: String, CaseIterable, Identifiable {
         case .run: return "figure.run"
         case .cycle: return "bicycle"
         case .drive: return "car.fill"
+        case .turbo: return "bolt.car.fill"
         }
     }
 
@@ -34,13 +36,14 @@ enum TravelMode: String, CaseIterable, Identifiable {
         case .run: return 3.3
         case .cycle: return 6.5
         case .drive: return 13.4
+        case .turbo: return 447.04
         }
     }
 
     var mkTransportType: MKDirectionsTransportType {
         switch self {
         case .walk, .run: return .walking
-        case .cycle, .drive: return .automobile
+        case .cycle, .drive, .turbo: return .automobile
         }
     }
 }
@@ -96,6 +99,9 @@ final class SpoofSession: ObservableObject {
     }
     @Published var network = ""
     @Published var speedMultiplier = 1.0
+    var playbackSpeed: Double {
+        travelMode == .turbo ? travelMode.baseSpeed : max(0.1, travelMode.baseSpeed * speedMultiplier)
+    }
     @Published var paused = false
     @Published var playing = false
     @Published var progress = 0.0
@@ -314,34 +320,55 @@ final class SpoofSession: ObservableObject {
         routeTask = Task { [weak self] in
             guard let self else { return }
             defer { if self.generation == token { self.playing = false } }
-            var previous = coordinates[0]
-            for (index, next) in coordinates.dropFirst().enumerated() {
-                if Task.isCancelled { return }
-                let distance = CLLocation(latitude: previous.latitude, longitude: previous.longitude)
-                    .distance(from: CLLocation(latitude: next.latitude, longitude: next.longitude))
-                let steps = max(1, Int(ceil(distance / 6)))
-                for i in 1...steps {
-                    let speed = max(0.1, self.travelMode.baseSpeed * self.speedMultiplier)
-                    let delay = distance / Double(steps) / speed
-                    do {
-                        try await Task.sleep(nanoseconds: UInt64(max(0.02, delay) * 1e9))
-                        while self.paused { try await Task.sleep(nanoseconds: 150_000_000) }
-                    } catch { return }
-                    guard !Task.isCancelled, self.generation == token else { return }
-                    if let end = self.itinerary.stopAt, end <= Date() {
-                        self.stop(pairing: pairing)
-                        return
-                    }
-                    let t = Double(i) / Double(steps)
-                    let coord = CLLocationCoordinate2D(
-                        latitude: previous.latitude + (next.latitude - previous.latitude) * t,
-                        longitude: Itinerary.longitude(previous.longitude, next.longitude, fraction: t)
-                    )
-                    self.apply(coord, pairing: pairing, markRecent: false)
-                    guard self.isSpoofing else { return }
-                    self.progress = (Double(index) + t) / Double(coordinates.count - 1)
+            // Advance by elapsed time along the polyline, carrying unused distance
+            // across vertices so dense GPX tracks do not throttle fast playback.
+            var index = 0
+            var along = 0.0
+            func length(_ i: Int) -> Double {
+                let a = coordinates[i], b = coordinates[i+1]
+                return CLLocation(latitude: a.latitude, longitude: a.longitude)
+                    .distance(from: CLLocation(latitude: b.latitude, longitude: b.longitude))
+            }
+            var distance = length(index)
+            var last = ProcessInfo.processInfo.systemUptime
+            while index < coordinates.count - 1 {
+                let speed = self.playbackSpeed
+                let delay = min(0.5, max(0.05, min(6, distance - along) / speed))
+                do { try await Task.sleep(nanoseconds: UInt64(delay * 1e9)) }
+                catch { return }
+                guard !Task.isCancelled, self.generation == token else { return }
+                if let end = self.itinerary.stopAt, end <= Date() {
+                    self.stop(pairing: pairing)
+                    return
                 }
-                previous = next
+                let now = ProcessInfo.processInfo.systemUptime
+                // Avoid jumping forward after suspension or a long connection stall.
+                let elapsed = min(1.0, max(0, now - last))
+                last = now
+                if self.paused { continue }
+                along += speed * elapsed
+                while along >= distance {
+                    along -= distance
+                    index += 1
+                    if index == coordinates.count - 1 { break }
+                    distance = length(index)
+                }
+                let coord: CLLocationCoordinate2D
+                let fraction: Double
+                if index == coordinates.count - 1 {
+                    coord = coordinates[index]
+                    fraction = 1
+                } else {
+                    let a = coordinates[index], b = coordinates[index+1]
+                    let t = along / distance
+                    coord = CLLocationCoordinate2D(
+                        latitude: a.latitude + (b.latitude - a.latitude) * t,
+                        longitude: Itinerary.longitude(a.longitude, b.longitude, fraction: t))
+                    fraction = (Double(index) + t) / Double(coordinates.count - 1)
+                }
+                self.apply(coord, pairing: pairing, markRecent: false)
+                guard self.isSpoofing else { return }
+                self.progress = fraction
             }
         }
     }
@@ -468,7 +495,7 @@ final class SpoofSession: ObservableObject {
         guard magnitude > 0.08 else { return }
         let nx = joystickVector.dx / magnitude
         let ny = -joystickVector.dy / magnitude
-        let speed = travelMode.baseSpeed * speedMultiplier * min(1.0, magnitude) * Double.random(in: 0.9...1.1)
+        let speed = playbackSpeed * min(1.0, magnitude) * (travelMode == .turbo ? 1 : Double.random(in: 0.9...1.1))
         let dt = 0.25
         let meters = speed * dt
         let next = offset(coordinate: current, eastMeters: nx * meters, northMeters: ny * meters)

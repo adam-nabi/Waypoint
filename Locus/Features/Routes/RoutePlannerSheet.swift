@@ -50,10 +50,14 @@ struct RoutePlannerSheet: View {
                     Picker("Travel", selection: $session.travelMode) {
                         ForEach(TravelMode.allCases) { mode in Text(mode.title).tag(mode) }
                     }
-                    HStack {
-                        Slider(value: $session.speedMultiplier, in: 0.25...3, step: 0.05)
-                        Text(String(format: "%.1f km/h", session.travelMode.baseSpeed * session.speedMultiplier * 3.6))
-                            .monospacedDigit()
+                    if session.travelMode == .turbo {
+                        LabeledContent("Fixed speed", value: "1,000 mph")
+                    } else {
+                        HStack {
+                            Slider(value: $session.speedMultiplier, in: 0.25...3, step: 0.05)
+                            Text(String(format: "%.1f km/h", session.travelMode.baseSpeed * session.speedMultiplier * 3.6))
+                                .monospacedDigit()
+                        }
                     }
                     LabeledContent("Route points", value: String(path.count))
                 }

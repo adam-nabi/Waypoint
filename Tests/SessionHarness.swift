@@ -100,6 +100,27 @@ enum LocationEngine {
         let duplicate = await session.connectSelectedPin(pair)
         precondition(!duplicate)
         session.stop(pairing:pair)
+        session.travelMode = .turbo
+        session.speedMultiplier = 0.25
+        precondition(session.playbackSpeed == 447.04)
+        precondition(session.travelMode.mkTransportType == .automobile)
+        precondition(TravelMode(rawValue: "turbo") == .turbo)
+        // Two 111 m legs with hundreds of short segments and a duplicate corner.
+        var dense = (0...200).map { CLLocationCoordinate2D(latitude: Double($0)/200000, longitude: 0) }
+        dense += (0...200).map { CLLocationCoordinate2D(latitude: 0.001, longitude: Double($0)/200000) }
+        let began = ProcessInfo.processInfo.systemUptime
+        session.followRoute(dense, pairing:pair)
+        for _ in 0..<150 where session.playing { try await Task.sleep(nanoseconds: 10_000_000) }
+        let duration = ProcessInfo.processInfo.systemUptime - began
+        precondition(duration >= 0.48 && duration < 1.5 && session.progress == 1)
+        precondition(session.simulated?.latitude == 0.001 && session.simulated?.longitude == 0.001)
+        session.followRoute([a,a,end],pairing:pair)
+        try await Task.sleep(nanoseconds: 200_000_000)
+        precondition(!session.playing && session.simulated?.latitude == end.latitude)
+        session.stop(pairing:pair)
+        session.travelMode = .drive
+        precondition(session.playbackSpeed == 13.4 * 0.25)
+        print("1,000 mph route checks passed")
         print("Mock session passed")
     }
 }

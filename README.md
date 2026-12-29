@@ -18,6 +18,8 @@ On Wi-Fi connect LocalDevVPN if previously obtained. Otherwise use WireGuard wit
 
 ## Controls in this revision
 
+Choose **Drive • 1,000 mph** from the map travel menu or the route planner’s Travel picker for simulated high-speed driving. Routes target 447.04 m/s, and the joystick reaches that speed at full deflection. Choose **Drive** to restore normal speed controls.
+
 Tap the map or search for a place. Use the bookmark on the pin card to save it. The clock opens history and bookmarks. The large Teleport button sends the selected pin. Stop requests real GPS and cancels current playback. Future schedules remain queued until you cancel them in Routes.
 
 The right-side route button opens the planner. Choose the start pin, dismiss the planner, pick the destination and return to set the end. Build a route, or draw points using the pencil and select Use drawn path. Walking and running use footpath directions. Cycling uses cycling speed with car directions. Use GPX or a drawn path for bike-specific paths. Progress counts route segments. When the route finishes, the final point stays active until Stop or the timer expires.

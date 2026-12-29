@@ -240,7 +240,7 @@ struct BottomControlsView: View {
                             }
                         }
                     } label: {
-                        Label(session.travelMode.title, systemImage: session.travelMode.icon)
+                        Label(session.travelMode == .turbo ? "1,000 mph" : session.travelMode.title, systemImage: session.travelMode.icon)
                             .font(.subheadline.bold()).lineLimit(1)
                     }
                 }
