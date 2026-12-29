@@ -27,6 +27,7 @@ struct SettingsView: View {
     var body: some View {
         NavigationStack {
             List {
+                UpdateControls()
                 Section {
                     Label {
                         Text(pairing.hasPairingFile ? "RPPairing file installed" : "No pairing file")
@@ -258,6 +259,29 @@ struct PlacesView: View {
                 Text(String(format: "%.5f, %.5f", place.latitude, place.longitude))
                     .font(.caption.monospaced())
                     .foregroundStyle(.secondary)
+            }
+        }
+    }
+}
+
+private struct UpdateControls: View {
+    @EnvironmentObject private var updates: WaypointUpdates
+    @AppStorage("waypoint.updateChecks") private var automatic = true
+
+    var body: some View {
+        Section("Updates") {
+            Toggle("Automatically check for updates", isOn: $automatic)
+                .onChange(of: automatic) { _, enabled in
+                    if enabled { Task { await updates.check(force: true) } }
+                    else { updates.showBanner = false }
+                }
+            Text(updates.note).font(.footnote)
+            Button(updates.checking ? "Checking…" : "Check now") {
+                Task { await updates.check(force: true) }
+            }.disabled(updates.checking)
+            if updates.available != nil {
+                Button("Copy siboot update command") { updates.copyCommand() }
+                Text("Use the same signing account. Keep Waypoint installed. Stop playback, close Waypoint and run the copied command in a-Shell mini.").font(.footnote)
             }
         }
     }

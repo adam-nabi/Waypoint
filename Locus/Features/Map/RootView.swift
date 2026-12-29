@@ -3,6 +3,7 @@ import NetworkExtension
 import Network
 
 struct RootView: View {
+    @EnvironmentObject private var updates: WaypointUpdates
     @EnvironmentObject private var session: SpoofSession
     @EnvironmentObject private var pairing: PairingStore
     @State private var link = ""
@@ -15,10 +16,22 @@ struct RootView: View {
         ZStack(alignment: .bottom) {
             MapHomeView()
 
-            BottomControlsView(
+            VStack(spacing: 6) {
+                if updates.showBanner, let version = updates.available, !session.isSpoofing {
+                    HStack {
+                        Button("Update to " + version + " • Instructions") { showSettings = true }
+                        Spacer()
+                        Button("Later") {
+                            UserDefaults.standard.set(version, forKey: "waypoint.later")
+                            updates.showBanner = false
+                        }
+                    }.font(.subheadline.bold()).padding().background(.regularMaterial, in: Capsule())
+                }
+                BottomControlsView(
                 showSettings: $showSettings,
                 showPlaces: $showPlaces
-            )
+                )
+            }
             .padding(.horizontal, 16)
             .padding(.bottom, 8)
         }

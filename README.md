@@ -40,3 +40,13 @@ The manual Build Waypoint workflow performs these checks and an unsigned Xcode b
 ## Source and licensing
 
 This distribution links [SideStore EMProxy v0.9.3](https://github.com/SideStore/em_proxy/tree/v0.9.3) under GNU AGPLv3. The combined application is distributed under AGPLv3 (COPYING). Locus retains its original MIT notice (LICENSE). The linked EMProxy source, Cargo.lock and build scripts are in the tagged repository. The unmodified library is fetched by fetch-library.sh. [Download its corresponding source](https://codeload.github.com/SideStore/em_proxy/zip/refs/tags/v0.9.3).
+
+## In-place updates
+
+On Wi-Fi with Loopback enabled, stop simulation and close Waypoint. In a-Shell mini at the terminal prompt run the following command. Use the same Apple team and bundle identifier. Keep the old app installed.
+
+    siboot install https://github.com/adam-nabi/Waypoint/releases/latest/download/Waypoint.ipa
+
+Starting with 1.0.5, Waypoint checks the GitHub release feed at launch and when returning to the foreground, with a six-hour interval within a session. Disable this in Settings if desired. The request sends no coordinates or pairing data. Installation requires your signer. For siboot Tools → Sources, add https://github.com/adam-nabi/Waypoint/releases/latest/download/source.json
+
+Maintainers should increment MARKETING_VERSION and CURRENT_PROJECT_VERSION before publishing. Each new version is released once after passing CI. Existing release assets are never replaced.

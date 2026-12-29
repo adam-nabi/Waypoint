@@ -27,3 +27,29 @@ jobs:
         with:
           name: Waypoint
           path: Waypoint.ipa
+  publish:
+    needs: ios
+    if: github.ref == 'refs/heads/main' && github.repository == 'adam-nabi/Waypoint'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: Waypoint
+      - name: Publish each version once
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          tag=$(python3 release.py)
+          if gh release view "$tag" >/dev/null 2>&1; then
+            echo "Already published $tag"
+            exit 0
+          fi
+          gh release create "$tag" --target "$GITHUB_SHA" --title "Waypoint $tag" \
+            --notes 'Unsigned iPhone build. Update with your existing signer and app ID. Keep your current installation. See README for source, license and setup.' \
+            Waypoint.ipa Waypoint.ipa.sha256 source.json
