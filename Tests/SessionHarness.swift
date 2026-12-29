@@ -50,11 +50,17 @@ enum LocationEngine {
         let mixed = "<gpx><rtept lon='1' lat='2'/><trkpt lat='3' lon='4'/></gpx>"
         let mixedPoints = try GPXCodec.decode(Data(mixed.utf8))
         precondition(mixedPoints.count == 2 && mixedPoints.first?.latitude == 2)
+        let missing = await session.connectSelectedPin(pair)
+        precondition(!missing && LocationEngine.calls == 0)
         session.teleport(to:a,pairing:pair)
         precondition(session.isBusy)
         session.teleport(to:b,pairing:pair)
         for _ in 0..<100 where session.isBusy { try await Task.sleep(nanoseconds: 10_000_000) }
         precondition(session.isSpoofing && session.simulated?.latitude == a.latitude && LocationEngine.calls == 1)
+        session.network = "Cellular"
+        session.refreshConnection(pair)
+        precondition(LocationEngine.calls == 1)
+        LocationEngine.isSessionActive = false
         session.refreshConnection(pair)
         precondition(LocationEngine.calls == 2)
         session.followRoute([a,b],pairing:pair)
@@ -88,6 +94,12 @@ enum LocationEngine {
             session.pushNamedRecent(name:"Test",coordinate:.init(latitude:Double(i),longitude:0))
         }
         precondition(session.recents.count >= 30)
+        session.pin = b
+        let connected = await session.connectSelectedPin(pair)
+        precondition(connected && session.simulated?.latitude == b.latitude)
+        let duplicate = await session.connectSelectedPin(pair)
+        precondition(!duplicate)
+        session.stop(pairing:pair)
         print("Mock session passed")
     }
 }

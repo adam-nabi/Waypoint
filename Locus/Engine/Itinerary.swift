@@ -56,11 +56,11 @@ struct TunnelFailure {
     init(_ detail: String) {
         let text = detail.lowercased()
         let timeout = text.contains("timeout") || text.contains("timed out")
-        retry = timeout
+        retry = timeout || (text.contains("connect:") && (text.contains("refused") || text.contains("unreachable") || text.contains("network is down")))
         if text.contains("tls tunnel:") {
             hint = "Pairing succeeded. The second connection " + (timeout ? "timed out." : "failed.") + " Restart the iPhone, turn Loopback back on and retry on Wi-Fi."
         } else if text.contains("connect:") {
-            hint = "The pairing service " + (timeout ? "timed out." : "was unreachable.") + " Check WireGuard Loopback and Waypoint’s Local Network permission. Close other loopback apps."
+            hint = "The pairing service " + (timeout ? "timed out." : "was unreachable.") + " Check Loopback and Local Network permission. On cellular, try turning Cellular Data off briefly, tapping Teleport, then turning data back on even if it fails."
         } else if text.contains("pair-verify") || text.contains("pair verify") || text.contains("not paired") {
             hint = "Pair verification failed. Use Pair on this iPhone in Waypoint settings."
         } else if text.contains("permission denied") || text.contains("operation not permitted") {

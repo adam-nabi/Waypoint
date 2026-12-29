@@ -50,3 +50,16 @@ On Wi-Fi with Loopback enabled, stop simulation and close Waypoint. In a-Shell m
 Starting with 1.0.5, Waypoint checks the GitHub release feed at launch and when returning to the foreground, with a six-hour interval within a session. Disable this in Settings if desired. The request sends no coordinates or pairing data. Installation requires your signer. For siboot Tools → Sources, add https://github.com/adam-nabi/Waypoint/releases/latest/download/source.json
 
 Maintainers should increment MARKETING_VERSION and CURRENT_PROJECT_VERSION before publishing. Each new version is released once after passing CI. Existing release assets are never replaced.
+
+### Cellular start in 1.0.7 (experimental)
+
+With WireGuard Loopback on and other loopback helpers closed, choose a pin while online. To try a start without Wi-Fi, briefly switch Cellular Data off, wait three seconds, tap Teleport, then restore data regardless of the result. Check Maps. The WireGuard route and iOS pairing service must remain available locally. Use Wi-Fi if they do not.
+
+For repeat starts, create an Apple shortcut with these actions in order. Use it only when cellular data is initially on.
+
+1. Set Cellular Data off
+2. Wait 3 seconds
+3. Waypoint → Teleport to Selected Pin
+4. Set Cellular Data on
+
+Run it unlocked with a pin selected in the running app and no active session. The action returns false on ordinary errors so the final step can run. If interrupted or cancelled, turn data back on manually. The shortcut always requests data on at the end. No pairing information goes to Shortcuts. This is an experimental workaround, not verified on a physical iPhone with WireGuard.

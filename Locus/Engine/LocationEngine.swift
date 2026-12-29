@@ -79,7 +79,7 @@ enum LocationEngine {
         defer { idevice_set_global_timeout(5) }
         let first = set(latitude: latitude, longitude: longitude, pairingPath: pairingPath, deviceIP: deviceIP)
         if case .failure(.tunnelDetails(_, _, let failure)) = first, failure.retry {
-            Thread.sleep(forTimeInterval: 0.6)
+            Thread.sleep(forTimeInterval: 1.5)
             return set(latitude: latitude, longitude: longitude, pairingPath: pairingPath, deviceIP: deviceIP)
         }
         return first

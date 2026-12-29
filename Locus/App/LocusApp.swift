@@ -1,4 +1,26 @@
 import SwiftUI
+import AppIntents
+
+@MainActor
+private enum RunningWaypoint {
+    static let session = SpoofSession()
+    static let pairing = PairingStore()
+}
+
+struct TeleportSelectedPinIntent: AppIntent {
+    static var title: LocalizedStringResource = "Teleport to Selected Pin"
+    static var description = IntentDescription("Select a pin in Waypoint first. Returns true when the location service accepts it.")
+    static var openAppWhenRun: Bool = true
+    static var authenticationPolicy: IntentAuthenticationPolicy = .requiresAuthentication
+
+    @MainActor
+    func perform() async throws -> some IntentResult & ReturnsValue<Bool> {
+        let session = RunningWaypoint.session
+        // Return false on normal errors so the next Shortcut action can restore data.
+        let success = await session.connectSelectedPin(RunningWaypoint.pairing)
+        return .result(value: success)
+    }
+}
 import UIKit
 
 @main
@@ -6,8 +28,8 @@ struct LocusApp: App {
     @StateObject private var updates = WaypointUpdates()
     @Environment(\.scenePhase) private var phase
     @AppStorage("waypoint.updateChecks") private var automatic = true
-    @StateObject private var session = SpoofSession()
-    @StateObject private var pairing = PairingStore()
+    @StateObject private var session = RunningWaypoint.session
+    @StateObject private var pairing = RunningWaypoint.pairing
     @AppStorage(SetupGate.defaultsKey) private var setupComplete = false
 
     /// Map when setup finished, or when already paired outside this walkthrough.

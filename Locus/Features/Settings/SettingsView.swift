@@ -95,7 +95,14 @@ struct SettingsView: View {
                 } header: {
                     Text("Tunnel")
                 } footer: {
-                    Text("Use Wi-Fi and WireGuard Loopback with 10.7.0.1. Close other loopback helpers before teleporting. Stop before reopening your installer.")
+                    Text("Use WireGuard Loopback with 10.7.0.1. Close other loopback helpers before teleporting.")
+                }
+
+                Section("Cellular start • Experimental") {
+                    Text("With Loopback on, select a pin while online. Briefly turn off Cellular Data, tap Teleport, then turn data back on even if it fails.")
+                    Text("Optional shortcut for starting a session with data on initially")
+                    Text("1. Set Cellular Data Off\n2. Wait 3 seconds\n3. Teleport to Selected Pin\n4. Set Cellular Data On")
+                    Text("If interrupted, restore data manually. Use Wi-Fi if the tunnel stays unavailable.").foregroundStyle(.secondary)
                 }
 
                 Section("Privacy") {

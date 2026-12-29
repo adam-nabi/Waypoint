@@ -125,12 +125,37 @@ final class SpoofSession: ObservableObject {
         return title == Self.coordinateLabel(pin) ? "Dropped pin" : title
     }
 
+    func connectSelectedPin(_ pairing: PairingStore) async -> Bool {
+        guard !isBusy, !playing, !joystickActive else { return false }
+        guard let target = pin, CLLocationCoordinate2DIsValid(target) else {
+            lastError = "Select a pin in Waypoint before running the shortcut."
+            return false
+        }
+        guard simulated == nil else {
+            lastError = "A session already exists. Use Teleport in Waypoint to move it."
+            return false
+        }
+        guard pairing.hasPairingFile else {
+            lastError = "Pair this iPhone in Waypoint settings first."
+            return false
+        }
+        teleport(to: target, pairing: pairing)
+        for _ in 0..<400 {
+            if !isBusy { return status == .active }
+            do { try await Task.sleep(nanoseconds: 100_000_000) }
+            catch { return false }
+        }
+        return false
+    }
+
     func refreshConnection(_ pairing: PairingStore) {
-        guard healthTimer != nil, let current = simulated, pairing.hasPairingFile else { return }
+        guard !isBusy, healthTimer != nil, let current = simulated, pairing.hasPairingFile else { return }
         if let deadline = itinerary.stopAt, deadline <= Date() {
             stop(pairing: pairing)
             return
         }
+        // Let the local socket survive path changes. The regular resend checks it.
+        if status == .active && LocationEngine.isSessionActive { return }
         status = .reconnecting
         apply(current, pairing: pairing, markRecent: false)
     }
