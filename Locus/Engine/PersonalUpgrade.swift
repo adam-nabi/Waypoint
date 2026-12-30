@@ -11,6 +11,58 @@ struct UpgradeIssue: LocalizedError {
     var errorDescription: String? { message }
 }
 
+struct UpdateIdentity: Codable, Sendable {
+    let archive: Data
+    let password: String
+
+    init(file: URL, password: String) throws {
+        let scoped = file.startAccessingSecurityScopedResource()
+        defer { if scoped { file.stopAccessingSecurityScopedResource() } }
+        guard !password.isEmpty, (try file.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? Int.max) < 1_000_000
+        else { throw UpgradeIssue("Choose a password-protected signing identity.") }
+        archive = try Data(contentsOf: file)
+        self.password = password
+    }
+
+    #if os(iOS)
+    private static var query: [String: Any] {
+        [kSecClass as String: kSecClassGenericPassword,
+         kSecAttrService as String: "app.waypoint.update.identity.v1",
+         kSecAttrAccount as String: Bundle.main.bundleIdentifier ?? "Waypoint",
+         kSecAttrSynchronizable as String: false]
+    }
+
+    func save() throws {
+        guard let access = SecAccessControlCreateWithFlags(nil,
+            kSecAttrAccessibleWhenPasscodeSetThisDeviceOnly, .userPresence, nil)
+        else { throw UpgradeIssue("Enable an iPhone passcode to save your identity.") }
+        var request = Self.query
+        request[kSecAttrAccessControl as String] = access
+        request[kSecValueData as String] = try PropertyListEncoder().encode(self)
+        let status = SecItemAdd(request as CFDictionary, nil)
+        guard status == errSecSuccess else {
+            throw UpgradeIssue("Could not save the identity in Keychain (\(status)). Forget any previous identity or continue without saving.")
+        }
+    }
+
+    static func load() throws -> UpdateIdentity {
+        var request = query
+        request[kSecReturnData as String] = true
+        var item: CFTypeRef?
+        let status = SecItemCopyMatching(request as CFDictionary, &item)
+        guard status == errSecSuccess, let data = item as? Data,
+              let value = try? PropertyListDecoder().decode(Self.self, from: data)
+        else { throw UpgradeIssue("Identity locked or unavailable (\(status)). Retry or forget it and choose the file again.") }
+        return value
+    }
+
+    static func forget() -> Bool {
+        let status = SecItemDelete(query as CFDictionary)
+        return status == errSecSuccess || status == errSecItemNotFound
+    }
+    #endif
+}
+
 // Only sign the verified Waypoint One release, with the installed app's exact
 // profiles and entitlements. No account login or provisioning service here.
 enum PersonalUpgrade {
@@ -31,6 +83,10 @@ enum PersonalUpgrade {
     }
 
     static func sign(_ package: URL, release: WaypointFeed.Release, keyFile: URL, password: String) throws -> Data {
+        try sign(package, release: release, credential: UpdateIdentity(file: keyFile, password: password))
+    }
+
+    static func sign(_ package: URL, release: WaypointFeed.Release, credential: UpdateIdentity) throws -> Data {
         let fm = FileManager.default
         let work = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try fm.createDirectory(at: work, withIntermediateDirectories: true)
@@ -75,7 +131,7 @@ enum PersonalUpgrade {
         #endif
         let certificate: Data
         let identity: RCodesign.Identity
-        do { (certificate, identity) = try signingIdentity(keyFile, password) }
+        do { (certificate, identity) = try signingIdentity(credential.archive, credential.password) }
         catch let issue as UpgradeIssue { throw issue }
         catch { throw UpgradeIssue("Could not read the .p12 file. Choose a local copy in Files.") }
         for part in parts {
@@ -108,17 +164,13 @@ enum PersonalUpgrade {
         return try Data(contentsOf: result)
     }
 
-    private static func signingIdentity(_ url: URL, _ password: String) throws -> (Data, RCodesign.Identity) {
-        let scoped = url.startAccessingSecurityScopedResource()
-        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-        guard !password.isEmpty, (try url.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? Int.max) < 1_000_000
-        else { throw UpgradeIssue("Choose a password-protected signing identity.") }
+    private static func signingIdentity(_ archive: Data, _ password: String) throws -> (Data, RCodesign.Identity) {
         var options: [String: Any] = [kSecImportExportPassphrase as String: password]
         #if os(macOS)
         options[kSecImportToMemoryOnly as String] = true
         #endif
         var records: CFArray?
-        guard SecPKCS12Import(try Data(contentsOf: url) as CFData, options as CFDictionary, &records) == errSecSuccess,
+        guard SecPKCS12Import(archive as CFData, options as CFDictionary, &records) == errSecSuccess,
               let items = records as? [[String: Any]], items.count == 1,
               let entry = items.first?[kSecImportItemIdentity as String],
               CFGetTypeID(entry as CFTypeRef) == SecIdentityGetTypeID()
@@ -175,6 +227,9 @@ struct InstallationTrial: View {
     @AppStorage("waypoint.probe.time") private var testTime = 0.0
     @AppStorage("waypoint.probe.passed") private var passed = false
     private var testTitle: String { passed ? "Connection successful" : "Connection failed" }
+    @AppStorage("waypoint.identity.saved") private var saved = false
+    @State private var remember = false
+    @State private var deletionFailed = false
     @State private var picking = false
     @State private var confirming = false
     @State private var password = ""
@@ -213,15 +268,32 @@ struct InstallationTrial: View {
             } else {
                 Text("Stop simulation first. This checks the installer and file service without installing anything.").font(.footnote)
             }
+            if saved {
+                Label("Signing identity saved on this iPhone", systemImage: "lock.fill")
+                Button("Forget saved identity", role: .destructive) {
+                    deletionFailed = !UpdateIdentity.forget()
+                    if !deletionFailed { saved = false; remember = false }
+                }.disabled(updates.installing || testing)
+                if deletionFailed { Text("Keychain could not remove the identity. Try again.") }
+            }
             if !testing, let release = updates.release, updates.package != nil {
                 Text("Waypoint " + release.version + " · SHA-256").font(.caption)
                 Text(release.sha256).font(.caption2.monospaced()).textSelection(.enabled)
                 Text("Only use a dedicated development identity matching the installed profile. Waypoint handles the private key locally. Never send it to anyone. This does not extend profile expiration.").font(.footnote)
-                Button("Choose local .p12 identity") { picking = true }
-                if key != nil {
-                    SecureField("Identity password", text: $password)
-                    Button("Review installation") { confirming = true }.disabled(password.isEmpty || session.isBusy)
-                    Button("Clear identity") { key = nil; password = "" }
+                if !saved {
+                    Button("Choose local .p12 identity") { picking = true }
+                    if key != nil {
+                        SecureField("Identity password", text: $password)
+                        Toggle("Remember on this iPhone", isOn: $remember)
+                        if remember {
+                            Text("Save the .p12 and password in this device’s Keychain after signing. Future approvals use Face ID, Touch ID or your passcode.").font(.footnote)
+                        }
+                        Button("Clear identity") { key = nil; password = ""; remember = false }
+                    }
+                }
+                if saved || key != nil {
+                    Button("Review installation") { confirming = true }
+                        .disabled((!saved && password.isEmpty) || session.isBusy || updates.installing)
                 }
             }
 
@@ -281,13 +353,30 @@ struct InstallationTrial: View {
             var payload: Data?
             var version = ""
             if !checking {
-                guard let url = updates.package, let release = updates.release, let key else { throw UpgradeIssue("Select a verified release and an identity.") }
+                guard let url = updates.package, let release = updates.release else { throw UpgradeIssue("Select a verified release and an identity.") }
                 stage = "Signing Waypoint " + release.version + " on this iPhone…"
                 let secret = password
                 password = ""
+                let file = key
+                let reuse = saved
+                let persist = remember && !reuse
                 payload = try await Task.detached {
-                    try PersonalUpgrade.sign(url, release: release, keyFile: key, password: secret)
+                    let credential: UpdateIdentity
+                    if reuse {
+                        credential = try UpdateIdentity.load()
+                    } else if let file {
+                        do { credential = try UpdateIdentity(file: file, password: secret) }
+                        catch { throw UpgradeIssue("Choose a readable password-protected .p12 file in Files.") }
+                    } else { throw UpgradeIssue("Choose your signing identity.") }
+                    let bytes = try PersonalUpgrade.sign(url, release: release, credential: credential)
+                    if persist {
+                        try Task.checkCancellation()
+                        try credential.save()
+                    }
+                    return bytes
                 }.value
+                if persist { saved = true }
+                remember = false
                 version = release.version
                 try Task.checkCancellation()
                 guard UIApplication.shared.applicationState == .active else { throw UpgradeIssue("Return to Waypoint and try again.") }

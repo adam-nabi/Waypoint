@@ -22,7 +22,12 @@ do {
     fatalError("Invalid identity password accepted")
 } catch let issue as UpgradeIssue { precondition(issue.message.contains("unlock")) }
 print("Rejection checks passed")
-let result = try PersonalUpgrade.sign(input, release: release, keyFile: key, password: "fixture")
+let credential = try UpdateIdentity(file: key, password: "fixture")
+let encoded = try PropertyListEncoder().encode(credential)
+let restored = try PropertyListDecoder().decode(UpdateIdentity.self, from: encoded)
+try FileManager.default.removeItem(at: key)
+let result = try PersonalUpgrade.sign(input, release: release, credential: restored)
+print("Signing from restored identity without the source file passed")
 let output = root.appendingPathComponent("result.ipa")
 try result.write(to: output)
 let directory = root.appendingPathComponent("inspection")
