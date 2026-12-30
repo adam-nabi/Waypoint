@@ -209,6 +209,7 @@ struct StatusBarView: View {
 }
 
 struct BottomControlsView: View {
+    @EnvironmentObject private var updates: WaypointUpdates
     @EnvironmentObject private var session: SpoofSession
     @EnvironmentObject private var pairing: PairingStore
     @Binding var showSettings: Bool
@@ -302,10 +303,12 @@ struct BottomControlsView: View {
                 Form {
                     Section("Automatic stop") {
                         Stepper(session.stopMinutes == 0 ? "Off" : "\(session.stopMinutes) min", value: $session.stopMinutes, in: 0...10080)
-                        HStack {
-                            ForEach([0,5,15,30,60], id: \.self) { minutes in
-                                Button(minutes == 0 ? "Off" : "\(minutes)m") { session.stopMinutes = minutes }
-                                    .buttonStyle(.bordered)
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            HStack {
+                                ForEach([0] + updates.catalog.minutes, id: \.self) { minutes in
+                                    Button(minutes == 0 ? "Off" : "\(minutes)m") { session.stopMinutes = minutes }
+                                        .buttonStyle(.bordered)
+                                }
                             }
                         }
                         Text("Applies to new sessions and schedules. If iOS suspends the app, the stop request can be delayed. Verify your location in Maps.").font(.footnote)
@@ -344,12 +347,22 @@ struct IconButton: View {
 }
 
 struct DrivingSpeedSlider: View {
+    @EnvironmentObject private var updates: WaypointUpdates
     @Binding var mph: Double
 
     var body: some View {
         VStack(spacing: 3) {
-            LabeledContent("Driving speed", value: "\(Int(mph).formatted()) mph")
-                .font(.subheadline).monospacedDigit()
+            HStack {
+                Text("Driving speed")
+                Spacer()
+                Menu {
+                    ForEach(updates.catalog.speeds, id: \.self) { speed in
+                        Button("\(speed.formatted()) mph") { mph = Double(speed) }
+                    }
+                } label: {
+                    Label("\(Int(mph).formatted()) mph", systemImage: "chevron.down.circle")
+                }
+            }.font(.subheadline).monospacedDigit()
             Slider(value: $mph, in: 100...10000, step: 100)
                 .accessibilityLabel("Driving speed")
                 .accessibilityValue("\(Int(mph)) miles per hour")

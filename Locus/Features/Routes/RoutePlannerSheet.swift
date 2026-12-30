@@ -17,12 +17,31 @@ struct RoutePlannerSheet: View {
     var onExportGPX: () -> Void
     var onUseDrawn: () -> Void
 
+    @EnvironmentObject private var updates: WaypointUpdates
     @EnvironmentObject private var session: SpoofSession
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
         NavigationStack {
             List {
+                if !updates.catalog.routes.isEmpty {
+                    Section {
+                        Menu {
+                            ForEach(updates.catalog.routes, id: \.name) { route in
+                                Button(route.name) {
+                                    let coords = route.path().map { CLLocationCoordinate2D(latitude: $0.lat, longitude: $0.lon) }
+                                    guard coords.count >= 2 else { return }
+                                    start = coords.first
+                                    end = coords.last
+                                    onDirect(coords)
+                                    issue = ""
+                                }
+                            }
+                        } label: {
+                            Label("Load route template", systemImage: "map")
+                        }.disabled(isRouting)
+                    }
+                }
                 Section("Point to point") {
                     Button("Use current pin / spoof as start") {
                         start = session.pin ?? session.simulated

@@ -288,17 +288,23 @@ private struct UpdateControls: View {
 
     var body: some View {
         Section {
-            Toggle("Auto-download updates", isOn: $automatic)
+            Toggle("Automatic updates", isOn: $automatic)
                 .onChange(of: automatic) { _, enabled in
                     updates.scheduleRefresh()
                     if enabled { Task { await updates.check(force: true) } }
                     else { updates.showBanner = false }
                 }
+            LabeledContent("Live presets", value: updates.catalog.revision == 0 ? "Built in" : "Revision " + String(updates.catalog.revision))
+            Text("Speed and timer presets and route templates refresh while the map is open.").font(.footnote)
+            if !updates.catalogNote.isEmpty { Text(updates.catalogNote).font(.footnote) }
             Text(updates.note).font(.footnote)
             if !updates.scheduleNote.isEmpty { Text(updates.scheduleNote).font(.footnote) }
-            Button(updates.checking ? "Checking…" : "Check now") {
-                Task { await updates.check(force: true) }
-            }.disabled(updates.checking)
+            Button(updates.checking || updates.refreshingCatalog ? "Checking…" : "Check now") {
+                Task {
+                    await updates.refreshCatalog()
+                    await updates.check(force: true)
+                }
+            }.disabled(updates.checking || updates.refreshingCatalog)
             if let package = updates.package {
                 #if WAYPOINT_INTEGRATED
                 Text("Send this build to the person who signed Waypoint One. Both the app and VPN extension need signing.").font(.footnote)
@@ -313,7 +319,7 @@ private struct UpdateControls: View {
             Link("Setup and scheduled updates", destination: WaypointUpdates.guide)
             ShareLink(item: WaypointUpdates.guide) { Label("Share Waypoint", systemImage: "person.badge.plus") }
         } header: { Text("Updates") } footer: {
-            Text("Checks on launch and requests background checks every six hours. iOS chooses when to run them. Downloads can use cellular data. Your signer finishes installation.")
+            Text("Presets refresh every five minutes while open. App builds require signing. iOS schedules background checks. Downloads can use cellular data.")
         }
     }
 }

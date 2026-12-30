@@ -57,3 +57,17 @@ precondition(Itinerary.direct(from: .init(lat: 0, lon: 0), to: .init(lat: 0, lon
 precondition(Itinerary.direct(from: .init(lat: 0, lon: 0), to: .init(lat: 0, lon: 0.001)).count == 2)
 precondition(Itinerary.direct(from: .init(lat: 0, lon: 0), to: .init(lat: 0, lon: 180)).allSatisfy { $0.valid })
 print("Direct route checks passed")
+
+let catalogBytes = try Data(contentsOf: URL(fileURLWithPath: "live.json"))
+let catalog = LiveCatalog.decode(catalogBytes, after: 0)!
+precondition(LiveCatalog.decode(catalogBytes, after: catalog.revision) == nil)
+precondition(LiveCatalog.decode(catalogBytes, after: catalog.revision + 1) == nil)
+precondition(LiveCatalog.decode(Data(repeating: 0, count: 65537), after: 0) == nil)
+let invalid = LiveCatalog(schema: 1, revision: 2, speeds: [10100], minutes: [5], routes: [])
+let invalidBytes = try JSONEncoder().encode(invalid)
+precondition(LiveCatalog.decode(invalidBytes, after: 0) == nil)
+for route in catalog.routes {
+    let path = route.path()
+    precondition(path.first?.lat == route.points.first?.lat && path.last?.lon == route.points.last?.lon)
+}
+print("Live catalog checks passed")

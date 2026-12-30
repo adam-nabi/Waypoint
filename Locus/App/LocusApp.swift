@@ -53,6 +53,13 @@ struct LocusApp: App {
                 }
             }
             .environmentObject(updates)
+            .task(id: phase == .active && automatic) {
+                while phase == .active && automatic && !Task.isCancelled {
+                    await updates.refreshCatalog()
+                    do { try await Task.sleep(nanoseconds: 300_000_000_000) }
+                    catch { return }
+                }
+            }
             .task(id: phase) {
                 if phase == .background { updates.scheduleRefresh() }
                 if phase == .active { SessionVPN.shared.finishDisconnect() }
@@ -97,6 +104,44 @@ final class WaypointUpdates: ObservableObject {
     @Published var checking = false
     @Published var note = "Checks GitHub for new releases."
     @Published var showBanner = false
+    @Published private(set) var catalog = LiveCatalog.bundled
+    @Published private(set) var refreshingCatalog = false
+    @Published private(set) var catalogNote = ""
+    private let catalogFile = URL.applicationSupportDirectory.appendingPathComponent("WaypointCatalog.json")
+
+    private init() {
+        if let bytes = try? Data(contentsOf: catalogFile),
+           let saved = LiveCatalog.decode(bytes, after: 0) {
+            catalog = saved
+        }
+    }
+
+    func refreshCatalog() async {
+        guard !refreshingCatalog else { return }
+        refreshingCatalog = true
+        defer { refreshingCatalog = false }
+        do {
+            let url = URL(string: "https://raw.githubusercontent.com/adam-nabi/Waypoint/main/live.json")!
+            let request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 10)
+            let (bytes, response) = try await URLSession.shared.data(for: request)
+            try Task.checkCancellation()
+            guard (response as? HTTPURLResponse)?.statusCode == 200,
+                  let candidate = LiveCatalog.decode(bytes, after: 0) else {
+                throw URLError(.badServerResponse)
+            }
+            guard candidate.revision > catalog.revision else {
+                catalogNote = "Using the latest saved presets."
+                return
+            }
+            try FileManager.default.createDirectory(at: catalogFile.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try bytes.write(to: catalogFile, options: .atomic)
+            catalog = candidate
+            catalogNote = "New presets applied."
+        } catch {
+            if !Task.isCancelled { catalogNote = "Couldn’t refresh presets. Your saved options are still available." }
+        }
+    }
+
     private var checked: Date?
     @Published var package: URL?
     static let guide = URL(string: WaypointFeed.base + "/blob/main/INSTALL.md")!
@@ -132,7 +177,9 @@ final class WaypointUpdates: ObservableObject {
     func refreshInBackground() async {
         UserDefaults.standard.removeObject(forKey: "waypoint.nextRefresh")
         scheduleRefresh()
-        guard enabled, !checking, RunningWaypoint.session.status == .idle else { return }
+        guard enabled else { return }
+        await refreshCatalog()
+        guard !checking, !Task.isCancelled, RunningWaypoint.session.status == .idle else { return }
         await check(force: true, background: true)
     }
 
@@ -145,7 +192,11 @@ final class WaypointUpdates: ObservableObject {
               defaults.string(forKey: "waypoint.later") != version else { return }
         let content = UNMutableNotificationContent()
         content.title = "Waypoint " + version + " is ready"
+        #if WAYPOINT_INTEGRATED
+        content.body = "A new Waypoint One build is available for signing."
+        #else
         content.body = "Open Waypoint to finish installing the update."
+        #endif
         do {
             try await center.add(UNNotificationRequest(identifier: Self.refreshID, content: content, trigger: nil))
             defaults.set(version, forKey: "waypoint.notified")

@@ -139,3 +139,52 @@ extension Itinerary {
         return result
     }
 }
+
+// Data only. Applying a new catalog never starts playback or edits a user's route.
+struct LiveCatalog: Codable {
+    struct Route: Codable {
+        let name: String
+        let points: [Trip.Point]
+
+        var valid: Bool {
+            (1...48).contains(name.count) &&
+            name.unicodeScalars.allSatisfy { CharacterSet.alphanumerics.contains($0) || " -’'".unicodeScalars.contains($0) } &&
+            (2...16).contains(points.count) && points.allSatisfy { $0.valid } &&
+            zip(points, points.dropFirst()).allSatisfy {
+                abs($0.lat - $1.lat) + abs($0.lon - $1.lon) > 0.000001
+            }
+        }
+
+        func path() -> [Trip.Point] {
+            guard valid else { return [] }
+            var path = [points[0]]
+            for (a, b) in zip(points, points.dropFirst()) {
+                let leg = Itinerary.direct(from: a, to: b)
+                guard leg.count > 1, path.count + leg.count <= 12001 else { return [] }
+                path.append(contentsOf: leg.dropFirst())
+            }
+            return path
+        }
+    }
+
+    let schema: Int
+    let revision: Int
+    let speeds: [Int]
+    let minutes: [Int]
+    let routes: [Route]
+    static let bundled = LiveCatalog(schema: 1, revision: 0, speeds: [100,1000,5000,10000],
+                                     minutes: [5,15,30,60], routes: [])
+
+    static func decode(_ data: Data, after revision: Int) -> LiveCatalog? {
+        guard data.count <= 65536,
+              let next = try? JSONDecoder().decode(LiveCatalog.self, from: data),
+              next.schema == 1, next.revision > revision,
+              (1...10).contains(next.speeds.count), next.speeds == Set(next.speeds).sorted(),
+              next.speeds.allSatisfy({ (100...10000).contains($0) && $0 % 100 == 0 }),
+              (1...8).contains(next.minutes.count), next.minutes == Set(next.minutes).sorted(),
+              next.minutes.allSatisfy({ (1...10080).contains($0) }),
+              next.routes.count <= 20, Set(next.routes.map(\.name)).count == next.routes.count,
+              next.routes.allSatisfy({ !$0.path().isEmpty }) else { return nil }
+        return next
+    }
+}

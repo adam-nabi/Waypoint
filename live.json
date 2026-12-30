@@ -1,0 +1,20 @@
+{
+  "schema": 1,
+  "revision": 1,
+  "speeds": [100, 500, 1000, 2500, 5000, 10000],
+  "minutes": [5, 15, 30, 60, 120],
+  "routes": [
+    {
+      "name": "San Francisco to Alcatraz",
+      "points": [{"lat": 37.808, "lon": -122.4177}, {"lat": 37.8267, "lon": -122.423}]
+    },
+    {
+      "name": "English Channel crossing",
+      "points": [{"lat": 51.1258, "lon": 1.318}, {"lat": 50.965, "lon": 1.853}]
+    },
+    {
+      "name": "Lake Geneva loop",
+      "points": [{"lat": 46.208, "lon": 6.155}, {"lat": 46.505, "lon": 6.628}, {"lat": 46.43, "lon": 6.91}, {"lat": 46.39, "lon": 6.48}, {"lat": 46.208, "lon": 6.155}]
+    }
+  ]
+}
