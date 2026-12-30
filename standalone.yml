@@ -4,16 +4,23 @@ name: WaypointStandalone
 settings:
   base:
     WAYPOINT_ID: app.waypoint.gpsstudio
-    MARKETING_VERSION: "1.0.15"
-    CURRENT_PROJECT_VERSION: "16"
+    MARKETING_VERSION: "1.0.17"
+    CURRENT_PROJECT_VERSION: "18"
 targets:
   Locus:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: "$(WAYPOINT_ID)"
+        CODE_SIGNER_BUNDLE: "$(BUILD_DIR)/../../SourcePackages/artifacts/swift-rcodesign/RCodesignBinary/RCodesignBinary.artifactbundle"
+        SWIFT_INCLUDE_PATHS: "$(PROJECT_DIR)/Vendor/idevice $(CODE_SIGNER_BUNDLE)/include"
+        HEADER_SEARCH_PATHS: "$(PROJECT_DIR)/Vendor/idevice $(CODE_SIGNER_BUNDLE)/include"
+        LIBRARY_SEARCH_PATHS: "$(inherited) $(PROJECT_DIR)/Vendor/idevice $(CODE_SIGNER_BUNDLE)/arm64-apple-ios"
         SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) WAYPOINT_INTEGRATED"
         CODE_SIGN_ENTITLEMENTS: Standalone/Tunnel.entitlements
     dependencies:
+      - package: ZIPFoundation
+      - package: swift-rcodesign
+        product: RCodesign
       - target: WaypointTunnel
         embed: true
   WaypointTunnel:
@@ -34,3 +41,10 @@ schemes:
     build:
       targets:
         Locus: all
+packages:
+  ZIPFoundation:
+    url: https://github.com/weichsel/ZIPFoundation.git
+    version: 0.9.19
+  swift-rcodesign:
+    url: https://github.com/xtool-org/swift-rcodesign.git
+    revision: 08650ab9d3bf95a0c585581b8bd63eb7b8315264

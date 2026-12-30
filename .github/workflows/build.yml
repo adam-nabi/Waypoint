@@ -8,7 +8,7 @@ permissions:
 jobs:
   ios:
     runs-on: macos-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
       - run: |
@@ -16,17 +16,35 @@ jobs:
           xcodebuild -version
           bash fetch-library.sh
           bash Tests/check.sh
-          xcodebuild -project Locus.xcodeproj -scheme Locus -configuration Release -destination 'generic/platform=iOS' -derivedDataPath build CODE_SIGNING_ALLOWED=NO build
+      - uses: actions/cache/restore@v4
+        id: paired
+        with:
+          path: |
+            Vendor/idevice/libidevice_ffi.a
+            Vendor/idevice/idevice.h
+          key: paired-${{ runner.arch }}-${{ hashFiles('Tests/build-installer.sh') }}
+      - name: Build paired installer
+        if: steps.paired.outputs.cache-hit != 'true'
+        run: bash Tests/build-installer.sh
+      - uses: actions/cache/save@v4
+        if: steps.paired.outputs.cache-hit != 'true'
+        with:
+          path: |
+            Vendor/idevice/libidevice_ffi.a
+            Vendor/idevice/idevice.h
+          key: paired-${{ runner.arch }}-${{ hashFiles('Tests/build-installer.sh') }}
+      - name: Build integrated edition for Network Extension signing
+        run: |
+          set -eu
+          command -v xcodegen || brew install xcodegen
+          xcodegen generate --spec personal.yml
+          xcodebuild -project WaypointPersonal.xcodeproj -scheme WaypointPersonal -configuration Release -destination 'generic/platform=iOS' -derivedDataPath build CODE_SIGNING_ALLOWED=NO build
           mkdir Payload
           cp -R build/Build/Products/Release-iphoneos/Locus.app Payload/
           test -x Payload/Locus.app/Locus
           plutil -lint Payload/Locus.app/Info.plist
           zip -qry Waypoint.ipa Payload
           unzip -tq Waypoint.ipa
-      - name: Build integrated edition for Network Extension signing
-        run: |
-          set -eu
-          command -v xcodegen || brew install xcodegen
           xcodegen generate --spec standalone.yml
           xcodebuild -project WaypointStandalone.xcodeproj -scheme WaypointOne -configuration Release -destination 'generic/platform=iOS' -derivedDataPath one CODE_SIGNING_ALLOWED=NO build
           mkdir -p integrated/Payload
@@ -34,6 +52,10 @@ jobs:
           test -x integrated/Payload/Locus.app/PlugIns/WaypointTunnel.appex/WaypointTunnel
           (cd integrated && zip -qry ../WaypointOne.ipa Payload)
           unzip -tq WaypointOne.ipa
+      - name: Test local signing with a disposable identity
+        run: |
+          bash Tests/check-upgrade.sh Waypoint.ipa
+          bash Tests/check-upgrade.sh WaypointOne.ipa
       - uses: actions/upload-artifact@v4
         with:
           name: Waypoint
@@ -65,5 +87,5 @@ jobs:
             exit 0
           fi
           gh release create "$tag" --target "$GITHUB_SHA" --title "Waypoint $tag" \
-            --notes 'Both builds are unsigned. Use Waypoint.ipa with siboot. WaypointOne.ipa requires Network Extension provisioning for the app and extension. See INSTALL.md.' \
+            --notes 'Update in place using the same team and identifier. The optional on-device updater requires matching signing credentials. Both builds are unsigned. Use Waypoint.ipa with siboot. WaypointOne.ipa requires Network Extension provisioning for the app and extension. See INSTALL.md.' \
             Waypoint.ipa Waypoint.ipa.sha256 source.json one.json WaypointOne.ipa WaypointOne.ipa.sha256

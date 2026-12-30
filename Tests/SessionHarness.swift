@@ -152,6 +152,16 @@ enum LocationEngine {
         session.followRoute([a,b], pairing:pair)
         for _ in 0..<100 where session.isBusy { try await Task.sleep(nanoseconds: 10_000_000) }
         precondition(session.status == .idle && !session.playing && vpn.stops == stops + 2)
+        vpn.fail = false
+        session.teleport(to:a, pairing:pair)
+        for _ in 0..<100 where session.isBusy { try await Task.sleep(nanoseconds: 10_000_000) }
+        precondition(session.isSpoofing)
+        let stopped = vpn.stops
+        session.stop(pairing: pair, keepTunnelForUpgrade: true)
+        precondition(session.status == .idle && !LocationEngine.isSessionActive && vpn.stops == stopped)
+        vpn.disconnect()
+        precondition(vpn.stops == stopped + 1)
+        print("Upgrade handoff checks passed")
         print("VPN lifecycle checks passed")
         print("Mock session passed")
     }

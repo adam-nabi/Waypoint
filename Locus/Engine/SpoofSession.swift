@@ -261,7 +261,7 @@ final class SpoofSession: ObservableObject {
         if isSpoofing { armTimer() }
     }
 
-    func stop(pairing: PairingStore) {
+    func stop(pairing: PairingStore, keepTunnelForUpgrade: Bool = false) {
         itinerary.stopAt = nil
         cancelPlayback()
         stopJoystick()
@@ -269,7 +269,7 @@ final class SpoofSession: ObservableObject {
         stopHealth()
         isBusy = true
         let result = LocationEngine.clear()
-        SessionVPN.shared.disconnect()
+        if !keepTunnelForUpgrade { SessionVPN.shared.disconnect() }
         isBusy = false
         switch result {
         case .success:

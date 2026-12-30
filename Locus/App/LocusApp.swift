@@ -18,6 +18,7 @@ struct TeleportSelectedPinIntent: AppIntent {
 
     @MainActor
     func perform() async throws -> some IntentResult & ReturnsValue<Bool> {
+        guard !WaypointUpdates.shared.installing else { return .result(value: false) }
         let session = RunningWaypoint.session
         // Return false on normal errors so the next Shortcut action can restore data.
         let success = await session.connectSelectedPin(RunningWaypoint.pairing)
@@ -84,6 +85,7 @@ struct LocusApp: App {
     }
 
     private func handleIncoming(_ url: URL) {
+        guard !updates.installing else { return }
         let ext = url.pathExtension.lowercased()
         if ["plist", "mobiledevicepairing", "mobiledevicepair"].contains(ext) {
             try? pairing.importPairing(from: url)
@@ -171,7 +173,8 @@ final class WaypointUpdates: ObservableObject {
     private var checked: Date?
     @Published var package: URL?
     static let guide = URL(string: WaypointFeed.base + "/blob/main/INSTALL.md")!
-    private var release: WaypointFeed.Release?
+    private(set) var release: WaypointFeed.Release?
+    var installing = false
 
     nonisolated static let refreshID = "app.waypoint.gpsstudio.updates"
     @Published var scheduleNote = ""
@@ -230,7 +233,7 @@ final class WaypointUpdates: ObservableObject {
     }
 
     func check(force: Bool = false, background: Bool = false) async {
-        guard !checking else { return }
+        guard !checking, !installing else { return }
         if !force, let checked, Date().timeIntervalSince(checked) < 21600 { return }
         checking = true
         package = nil
@@ -336,6 +339,12 @@ struct WaypointUpdateIntent: AppIntent {
 #endif
 
 struct WaypointUpdateScreen: View {
+    @Binding var externalStage: String
+    private let controlled: Bool
+    init(externalStage: Binding<String>? = nil) {
+        _externalStage = externalStage ?? .constant("")
+        controlled = externalStage != nil
+    }
     @EnvironmentObject private var updates: WaypointUpdates
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -364,7 +373,7 @@ struct WaypointUpdateScreen: View {
                 }
                 .frame(width: 142, height: 142).accessibilityHidden(true)
                 Text(busy ? "Updating" : "Waypoint").font(.largeTitle.bold())
-                Text(stage.isEmpty ? updates.note : stage).foregroundStyle(.secondary)
+                Text(controlled ? externalStage : (stage.isEmpty ? updates.note : stage)).foregroundStyle(.secondary)
                     .multilineTextAlignment(.center).padding(.horizontal)
                 Spacer()
                 if !busy {
@@ -380,6 +389,7 @@ struct WaypointUpdateScreen: View {
         .preferredColorScheme(.dark)
         .interactiveDismissDisabled()
         .task(id: attempt) {
+            if controlled { spin = true; return }
             stage = "Checking routes, speeds and timers…"
             spin = true
             defer { busy = false; spin = false }
