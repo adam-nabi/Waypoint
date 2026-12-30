@@ -64,7 +64,16 @@ struct LocusApp: App {
             .task(id: phase) {
                 if phase == .background { updates.scheduleRefresh() }
                 if phase == .active { SessionVPN.shared.finishDisconnect() }
-                if phase == .active && automatic { await updates.check() }
+                guard phase == .active else { return }
+                var first = true
+                while !Task.isCancelled {
+                    if !updates.reviewing && updates.autoWindow == nil {
+                        await updates.check(force: first)
+                        first = false
+                    }
+                    do { try await Task.sleep(nanoseconds: 60_000_000_000) }
+                    catch { return }
+                }
             }
             .environmentObject(session)
             .environmentObject(pairing)
@@ -125,7 +134,7 @@ final class WaypointUpdates: ObservableObject {
             catalog = previous
             canRestore = false
             try? FileManager.default.removeItem(at: previousFile)
-            catalogNote = "Restored previous presets. Automatic downloads are paused."
+            catalogNote = "Restored previous presets. Preset refresh is paused."
         } catch { catalogNote = "Couldn’t restore presets. Your current version is unchanged." }
     }
 
@@ -175,6 +184,35 @@ final class WaypointUpdates: ObservableObject {
     static let guide = URL(string: WaypointFeed.base + "/blob/main/INSTALL.md")!
     private(set) var release: WaypointFeed.Release?
     @Published var installing = false
+    var reviewing = false
+    weak var autoWindow: UIViewController?
+    #if WAYPOINT_PERSONAL || WAYPOINT_INTEGRATED
+    func startIfReady(session: SpoofSession, pairing: PairingStore) {
+        guard package != nil, !checking, !installing, !reviewing, autoWindow == nil else { return }
+        let defaults = UserDefaults.standard
+        guard ForegroundInstall.ready(version: release?.version,
+            attempted: defaults.string(forKey: "waypoint.install.target"),
+            active: UIApplication.shared.applicationState == .active,
+            busy: session.isBusy, saved: defaults.bool(forKey: "waypoint.identity.saved"),
+            paired: pairing.hasPairingFile,
+            connected: session.network == "Wi-Fi" && (SessionVPN.shared.automatic || LocalDevVPN.isConnected))
+        else { return }
+        guard let scene = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene })
+            .first(where: { $0.activationState == .foregroundActive }),
+            var presenter = scene.windows.first(where: { $0.isKeyWindow })?.rootViewController else { return }
+        while let next = presenter.presentedViewController { presenter = next }
+        guard !presenter.isBeingDismissed, !presenter.isBeingPresented,
+              presenter.viewIfLoaded?.window != nil, !(presenter is UIAlertController),
+              !(presenter is UIDocumentPickerViewController) else { return }
+        let controller = UIHostingController(rootView: AutomaticUpdateScreen()
+            .environmentObject(self).environmentObject(session).environmentObject(pairing)
+            .preferredColorScheme(.dark))
+        controller.modalPresentationStyle = .fullScreen
+        controller.isModalInPresentation = true
+        autoWindow = controller
+        presenter.present(controller, animated: true)
+    }
+    #endif
 
     nonisolated static let refreshID = "app.waypoint.gpsstudio.updates"
     @Published var scheduleNote = ""
@@ -217,8 +255,7 @@ final class WaypointUpdates: ObservableObject {
         let settings = await center.notificationSettings()
         let defaults = UserDefaults.standard
         guard enabled, settings.authorizationStatus == .authorized,
-              defaults.string(forKey: "waypoint.notified") != version,
-              defaults.string(forKey: "waypoint.later") != version else { return }
+              defaults.string(forKey: "waypoint.notified") != version else { return }
         let content = UNMutableNotificationContent()
         content.title = "Waypoint " + version + " is ready"
         #if WAYPOINT_INTEGRATED
@@ -234,7 +271,7 @@ final class WaypointUpdates: ObservableObject {
 
     func check(force: Bool = false, background: Bool = false) async {
         guard !checking, !installing else { return }
-        if !force, let checked, Date().timeIntervalSince(checked) < 21600 { return }
+        if !force, let checked, Date().timeIntervalSince(checked) < (background ? 21600 : 55) { return }
         checking = true
         package = nil
         release = nil
@@ -281,7 +318,7 @@ final class WaypointUpdates: ObservableObject {
             release = latest
             available = latest.version
             package = file
-            showBanner = (force && !background) || UserDefaults.standard.string(forKey: "waypoint.later") != latest.version
+            showBanner = true
             note = "Download verified. Ready to install."
             if background { await announce(latest.version) }
         } catch {
@@ -411,6 +448,8 @@ struct WaypointUpdateScreen: View {
         }
         .preferredColorScheme(.dark)
         .interactiveDismissDisabled()
+        .onAppear { if !controlled { updates.reviewing = true } }
+        .onDisappear { if !controlled { updates.reviewing = false } }
         .sheet(isPresented: $options) { UpdateOptions() }
         .task {
             if controlled { spin = true; return }

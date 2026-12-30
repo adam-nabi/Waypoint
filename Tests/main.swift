@@ -99,3 +99,14 @@ precondition(exitPlan.step(units: 102, now: 124, completed: true) == .wait)
 var quickExit = UpdateExit()
 precondition(quickExit.step(units: 1, now: 1, completed: true) == .dismiss)
 print("Update dismissal checks passed")
+
+for mask in 0..<64 {
+    let ready = ForegroundInstall.ready(version: "2", attempted: "1", active: mask & 1 != 0,
+        busy: mask & 2 != 0, saved: mask & 4 != 0, paired: mask & 8 != 0, connected: mask & 16 != 0)
+    precondition(ready == (mask & 31 == 29))
+}
+for target: String? in [nil, "2"] {
+    precondition(!ForegroundInstall.ready(version: target, attempted: "2", active: true,
+        busy: false, saved: true, paired: true, connected: true))
+}
+print("Automatic update eligibility checks passed")

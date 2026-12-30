@@ -19,15 +19,15 @@ struct RootView: View {
 
             VStack(spacing: 6) {
                 if updates.showBanner, let version = updates.available, session.status == .idle, !session.isBusy {
-                    HStack {
-                        Button("Review update " + version) { reviewUpdate = true }
-                            .disabled(updates.checking || updates.refreshingCatalog)
-                        Spacer()
-                        Button("Later") {
-                            UserDefaults.standard.set(version, forKey: "waypoint.later")
-                            updates.showBanner = false
-                        }
-                    }.font(.subheadline.bold()).padding().background(.regularMaterial, in: Capsule())
+                    if !UserDefaults.standard.bool(forKey: "waypoint.identity.saved") ||
+                        UserDefaults.standard.string(forKey: "waypoint.install.target") == version {
+                        Button("Update setup · " + version) { reviewUpdate = true }
+                            .disabled(updates.checking || updates.refreshingCatalog || updates.installing)
+                            .font(.subheadline.bold()).padding().background(.regularMaterial, in: Capsule())
+                    } else if session.network != "Wi-Fi" || (!SessionVPN.shared.automatic && !LocalDevVPN.isConnected) {
+                        Text("Update waiting for Wi-Fi and local VPN")
+                            .font(.footnote).padding().background(.regularMaterial, in: Capsule())
+                    }
                 }
                 BottomControlsView(
                 showSettings: $showSettings,
@@ -61,7 +61,10 @@ struct RootView: View {
         }
         .task {
             while !Task.isCancelled {
-                if !updates.installing { session.checkClock(pairing) }
+                #if WAYPOINT_PERSONAL || WAYPOINT_INTEGRATED
+                updates.startIfReady(session: session, pairing: pairing)
+                #endif
+                if !updates.installing && updates.autoWindow == nil { session.checkClock(pairing) }
                 do { try await Task.sleep(nanoseconds: 500_000_000) }
                 catch { return }
             }

@@ -216,6 +216,28 @@ struct LastInstallResult: View {
     }
 }
 
+struct AutomaticUpdateScreen: View {
+    @EnvironmentObject private var updates: WaypointUpdates
+    @State private var running = false
+    @State private var stage = "Preparing…"
+    @State private var returningHome = false
+    @State private var finished = false
+    var body: some View {
+        ZStack {
+            InstallationTrial(running: $running, stage: $stage, returningHome: $returningHome, automatic: true, onFinish: { finished = true })
+            if finished {
+                VStack(spacing: 20) {
+                    LastInstallResult()
+                    Button("Done") { updates.autoWindow?.dismiss(animated: true) }.buttonStyle(.borderedProminent)
+                }.padding()
+            } else {
+                WaypointUpdateScreen(externalStage: $stage, leaving: returningHome)
+            }
+        }
+        .interactiveDismissDisabled()
+    }
+}
+
 struct InstallationTrial: View {
     @EnvironmentObject private var updates: WaypointUpdates
     @EnvironmentObject private var session: SpoofSession
@@ -237,12 +259,27 @@ struct InstallationTrial: View {
     @Binding var running: Bool
     @Binding var stage: String
     @Binding var returningHome: Bool
+    var automatic = false
+    var onFinish: (() -> Void)? = nil
+    @State private var started = false
     @AppStorage("waypoint.install.message") private var message = ""
     @AppStorage("waypoint.install.target") private var targetVersion = ""
     @AppStorage("waypoint.install.time") private var attemptTime = 0.0
     @AppStorage("waypoint.pendingUpgrade") private var pending = ""
 
     var body: some View {
+        if automatic {
+            Color.clear.onAppear {
+                guard !started else { return }
+                started = true
+                begin()
+            }
+        } else {
+            controls
+        }
+    }
+
+    private var controls: some View {
         DisclosureGroup("On-device update · Experimental", isExpanded: $expanded) {
             if !pending.isEmpty && message.isEmpty {
                 Text(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String == pending
@@ -307,20 +344,26 @@ struct InstallationTrial: View {
             password = ""
         }
         .confirmationDialog("Stop location simulation and install this version? iOS may close Waypoint. Reopen it to check the result.", isPresented: $confirming, titleVisibility: .visible) {
-            Button("Stop and update") {
-                guard !testing, !updates.installing else { return }
-                guard !running, let release = updates.release else { return }
-                pending = ""
-                targetVersion = release.version
-                attemptTime = Date().timeIntervalSince1970
-                message = "Update interrupted before confirmation. Check the installed version."
-                stage = "Preparing…"
-                returningHome = false
-                running = true
-                Task { @MainActor in await perform(checking: false) }
-            }
+            Button("Stop and update") { begin() }
         }
         .onDisappear { if !running { password = ""; key = nil } }
+    }
+
+    @MainActor private func begin() {
+        guard !testing, !updates.installing, !running, !updates.checking,
+              let release = updates.release, updates.package != nil,
+              !automatic || (saved && UIApplication.shared.applicationState == .active) else {
+            if automatic { updates.autoWindow?.dismiss(animated: false) }
+            return
+        }
+        pending = ""
+        targetVersion = release.version
+        attemptTime = Date().timeIntervalSince1970
+        message = "Update interrupted before confirmation. Check the installed version."
+        stage = "Preparing…"
+        returningHome = false
+        running = true
+        Task { @MainActor in await perform(checking: false) }
     }
 
     @MainActor private func requestHome(_ scene: UIWindowScene?) {
@@ -352,6 +395,7 @@ struct InstallationTrial: View {
                 password = ""
                 message = result
                 running = false
+                onFinish?()
             }
         }
         do {
@@ -387,6 +431,10 @@ struct InstallationTrial: View {
                 if persist { saved = true }
                 remember = false
                 version = release.version
+                // Allow the system authentication sheet to finish dismissing.
+                for _ in 0..<20 where UIApplication.shared.applicationState == .inactive {
+                    try await Task.sleep(nanoseconds: 100_000_000)
+                }
                 try Task.checkCancellation()
                 guard UIApplication.shared.applicationState == .active else { throw UpgradeIssue("Return to Waypoint and try again.") }
                 guard !session.isBusy else { throw UpgradeIssue("Session is busy. Try again.") }

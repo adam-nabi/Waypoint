@@ -325,11 +325,10 @@ struct UpdateOptions: View {
                     }
                 }
                 Section {
-                    Toggle("Automatic downloads", isOn: $automatic)
-                        .onChange(of: automatic) { _, _ in updates.scheduleRefresh() }
+                    Text("Waypoint checks for updates while open. Saved identities require Face ID, Touch ID or your passcode.")
                     if !updates.scheduleNote.isEmpty { Text(updates.scheduleNote) }
                     if updates.canRestore {
-                        Button("Restore previous presets and pause downloads") {
+                        Button("Restore previous presets and pause preset refresh") {
                             automatic = false
                             updates.restorePrevious()
                         }.disabled(updates.refreshingCatalog || updates.checking)

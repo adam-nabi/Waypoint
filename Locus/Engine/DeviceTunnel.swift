@@ -64,3 +64,11 @@ struct UpdateExit {
         return units == 1 && now - changedAt >= 30 ? .explain : .wait
     }
 }
+
+enum ForegroundInstall {
+    static func ready(version: String?, attempted: String?, active: Bool, busy: Bool,
+                      saved: Bool, paired: Bool, connected: Bool) -> Bool {
+        guard let version, version != attempted else { return false }
+        return active && !busy && saved && paired && connected
+    }
+}
