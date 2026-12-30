@@ -36,7 +36,15 @@ if [[ "${1:-}" = Waypoint.ipa ]]; then
 fi
 for item in "$app/PlugIns/WaypointTunnel.appex" "$app"; do
     if [[ ! -d "$item" ]]; then continue; fi
-    cp cert.der "$item/embedded.mobileprovision"
+    python3 - "$item/embedded.mobileprovision" <<'PYTHON'
+import datetime, pathlib, plistlib, sys
+cert = pathlib.Path("cert.der").read_bytes()
+data = plistlib.dumps(dict(DeveloperCertificates=[b"other",cert],ExpirationDate=datetime.datetime(2099,1,1)))
+assert cert not in data
+pathlib.Path(sys.argv[1]).write_bytes(data)
+PYTHON
+    openssl cms -sign -binary -nodetach -in "$item/embedded.mobileprovision" -signer temp.crt -inkey temp.key -nocerts -outform DER -out trial.cms
+    mv trial.cms "$item/embedded.mobileprovision"
     cat > trial.plist <<'PLIST'
 <?xml version="1.0" encoding="UTF-8"?>
 <plist version="1.0"><dict><key>get-task-allow</key><true/></dict></plist>

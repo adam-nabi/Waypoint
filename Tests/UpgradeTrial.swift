@@ -39,6 +39,18 @@ for suffix in parts {
     precondition(entitlements != nil)
     let cert = try Data(contentsOf: root.appendingPathComponent("cert.der"))
     let profile = try Data(contentsOf: item.appendingPathComponent("embedded.mobileprovision"))
-    precondition(cert == profile)
+    precondition(profile.range(of: cert) == nil)
+    let original = try Data(contentsOf: root.appendingPathComponent("Payload/Locus.app" + suffix).appendingPathComponent("embedded.mobileprovision"))
+    precondition(original == profile)
+    try PersonalUpgrade.checkProfile(profile, certificate: cert, component: "app")
+    do {
+        try PersonalUpgrade.checkProfile(profile + cert, certificate: Data(cert.dropLast()), component: "app")
+        fatalError("Unlisted certificate accepted")
+    } catch let issue as UpgradeIssue { precondition(issue.message.contains("not listed")) }
+    let expired = try PropertyListSerialization.data(fromPropertyList: ["DeveloperCertificates": [cert], "ExpirationDate": Date(timeIntervalSince1970: 0)] as [String: Any], format: .xml, options: 0)
+    do {
+        try PersonalUpgrade.checkProfile(expired, certificate: cert, component: "app")
+        fatalError("Expired profile accepted")
+    } catch let issue as UpgradeIssue { precondition(issue.message.contains("expired")) }
 }
 print("Local signing and nested bundle checks passed")

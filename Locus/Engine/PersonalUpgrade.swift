@@ -14,6 +14,22 @@ struct UpgradeIssue: LocalizedError {
 // Only sign the verified Waypoint One release, with the installed app's exact
 // profiles and entitlements. No account login or provisioning service here.
 enum PersonalUpgrade {
+    // Preflight only the running bundle's embedded profile. Preserve the
+    // original CMS bytes for iOS to validate during installation.
+    static func checkProfile(_ profile: Data, certificate: Data, component: String) throws {
+        guard let start = profile.range(of: Data("<plist".utf8)),
+              let end = profile.range(of: Data("</plist>".utf8), in: start.upperBound..<profile.endIndex),
+              let fields = (try? PropertyListSerialization.propertyList(
+                  from: profile.subdata(in: start.lowerBound..<end.upperBound), format: nil)) as? [String: Any],
+              let allowed = fields["DeveloperCertificates"] as? [Data], !allowed.isEmpty,
+              let expiration = fields["ExpirationDate"] as? Date
+        else { throw UpgradeIssue("Could not read the installed " + component + " provisioning profile.") }
+        guard expiration > Date() else { throw UpgradeIssue("The " + component + " profile expired. Renew it with the original installer.") }
+        guard allowed.contains(certificate) else {
+            throw UpgradeIssue("The .p12 certificate is not listed in the installed " + component + " profile. Choose the identity used for this installation.")
+        }
+    }
+
     static func sign(_ package: URL, release: WaypointFeed.Release, keyFile: URL, password: String) throws -> Data {
         let fm = FileManager.default
         let work = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
@@ -70,10 +86,12 @@ enum PersonalUpgrade {
             guard var plist = try PropertyListSerialization.propertyList(from: info, format: nil) as? [String: Any],
                   plist["CFBundleIdentifier"] as? String == (part.isEmpty ? "app.waypoint.gpsstudio" : "app.waypoint.gpsstudio.tunnel"),
                   plist["CFBundleExecutable"] as? String == (part.isEmpty ? "Locus" : "WaypointTunnel"),
-                  plist["CFBundleShortVersionString"] as? String == release.version,
-                  profile.range(of: certificate) != nil,
-                  let entitlements = try RCodesign.entitlements(at: old)
-            else { throw UpgradeIssue("The identity, app or tunnel profile does not match.") }
+                  plist["CFBundleShortVersionString"] as? String == release.version
+            else { throw UpgradeIssue("The downloaded bundle ID, executable or version differs from the expected release.") }
+            let component = part.isEmpty ? "app" : "VPN extension"
+            try checkProfile(profile, certificate: certificate, component: component)
+            guard let entitlements = try? RCodesign.entitlements(at: old)
+            else { throw UpgradeIssue("Could not read the installed " + component + " entitlements.") }
             // Preserve the already provisioned identity, including the personal team suffix.
             let identifier = installedID + (part.isEmpty ? "" : ".tunnel")
             guard Bundle(url: old)?.bundleIdentifier == identifier else { throw UpgradeIssue("Installed identity mismatch.") }
