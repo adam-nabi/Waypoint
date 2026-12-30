@@ -168,6 +168,7 @@ struct InstallationTrial: View {
     @EnvironmentObject private var updates: WaypointUpdates
     @EnvironmentObject private var session: SpoofSession
     @EnvironmentObject private var pairing: PairingStore
+    @State private var expanded = true
     @State private var testing = false
     @State private var showResult = false
     @AppStorage("waypoint.probe.result") private var testResult = ""
@@ -186,7 +187,7 @@ struct InstallationTrial: View {
     @AppStorage("waypoint.pendingUpgrade") private var pending = ""
 
     var body: some View {
-        DisclosureGroup("On-device update · Experimental") {
+        DisclosureGroup("On-device update · Experimental", isExpanded: $expanded) {
             if !pending.isEmpty && message.isEmpty {
                 Text(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String == pending
                      ? "Running the requested version " + pending

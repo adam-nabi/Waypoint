@@ -382,8 +382,8 @@ struct WaypointUpdateScreen: View {
                 Spacer()
                 if !busy {
                     if updates.package != nil {
-                        #if WAYPOINT_INTEGRATED
-                        Button("Installation options") { options = true }
+                        #if WAYPOINT_INTEGRATED || WAYPOINT_PERSONAL
+                        Button("Review on-device update") { options = true }
                             .buttonStyle(.borderedProminent).foregroundStyle(.black)
                         #else
                         Button("Install with siboot") { updates.install(session) }
@@ -393,7 +393,7 @@ struct WaypointUpdateScreen: View {
                     }
                     Button("Done") { dismiss() }
                         .buttonStyle(.bordered)
-                    #if WAYPOINT_INTEGRATED
+                    #if WAYPOINT_INTEGRATED || WAYPOINT_PERSONAL
                     if updates.package == nil {
                         Button("More options") { options = true }.font(.footnote)
                     }

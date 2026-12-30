@@ -296,6 +296,7 @@ private struct UpdateControls: View {
 }
 
 struct UpdateOptions: View {
+    @EnvironmentObject private var session: SpoofSession
     @Environment(\.dismiss) private var dismiss
     @EnvironmentObject private var updates: WaypointUpdates
     @AppStorage("waypoint.updateChecks") private var automatic = true
@@ -314,6 +315,10 @@ struct UpdateOptions: View {
                     Section {
                         ShareLink(item: package) { Label("Save verified IPA", systemImage: "square.and.arrow.up") }
                         #if !WAYPOINT_INTEGRATED
+                        #if WAYPOINT_PERSONAL
+                        Button("Install with siboot") { updates.install(session) }
+                            .disabled(updates.checking || updates.installing)
+                        #endif
                         Button("Copy siboot command") { updates.copyCommand() }
                         #endif
                     }
