@@ -373,7 +373,10 @@ struct WaypointUpdateScreen: View {
                     Image(systemName: "location.north.fill").font(.system(size: 44)).foregroundStyle(.cyan)
                 }
                 .frame(width: 142, height: 142).accessibilityHidden(true)
-                Text(busy ? "Updating" : "Waypoint " + (updates.available ?? version)).font(.largeTitle.bold())
+                Text(busy ? "Updating" : (updates.available.map { "Available " + $0 } ?? "Waypoint")).font(.largeTitle.bold())
+                if !busy {
+                    Text("Installed " + version).font(.headline).foregroundStyle(.cyan)
+                }
                 Text(controlled ? externalStage : (stage.isEmpty ? updates.note : stage)).foregroundStyle(.secondary)
                     .multilineTextAlignment(.center).padding(.horizontal)
                 Spacer()
