@@ -11,6 +11,10 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: "$(WAYPOINT_ID)"
+        CODE_SIGNER_BUNDLE: "$(BUILD_DIR)/../../SourcePackages/artifacts/swift-rcodesign/RCodesignBinary/RCodesignBinary.artifactbundle"
+        SWIFT_INCLUDE_PATHS: "$(PROJECT_DIR)/Vendor/idevice $(CODE_SIGNER_BUNDLE)/include"
+        HEADER_SEARCH_PATHS: "$(PROJECT_DIR)/Vendor/idevice $(CODE_SIGNER_BUNDLE)/include"
+        LIBRARY_SEARCH_PATHS: "$(inherited) $(PROJECT_DIR)/Vendor/idevice $(CODE_SIGNER_BUNDLE)/arm64-apple-ios"
         SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) WAYPOINT_INTEGRATED"
         CODE_SIGN_ENTITLEMENTS: Standalone/Tunnel.entitlements
     dependencies:

@@ -36,4 +36,4 @@ for item in "$app/PlugIns/WaypointTunnel.appex" "$app"; do
 PLIST
     codesign -f -s - --entitlements trial.plist "$item"
 done
-swift run Trial "$version"
+swift run -Xswiftc -I -Xswiftc "$work/.build/artifacts/swift-rcodesign/RCodesignBinary/RCodesignBinary.artifactbundle/include" Trial "$version"
