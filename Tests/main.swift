@@ -110,3 +110,10 @@ for target: String? in [nil, "2"] {
         busy: false, saved: true, paired: true, connected: true))
 }
 print("Automatic update eligibility checks passed")
+
+precondition(UpgradeReadiness.decide(active: false, background: false, elapsed: 3) == .wait)
+precondition(UpgradeReadiness.decide(active: true, background: false, elapsed: 4) == .proceed)
+precondition(UpgradeReadiness.decide(active: false, background: true, elapsed: 1) == .stopped)
+precondition(UpgradeReadiness.decide(active: false, background: false, elapsed: 15) == .timedOut)
+precondition(UpgradeReadiness.decide(active: true, background: false, elapsed: 16) == .timedOut)
+print("Foreground recovery checks passed")

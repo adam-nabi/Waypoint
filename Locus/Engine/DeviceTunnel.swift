@@ -72,3 +72,14 @@ enum ForegroundInstall {
         return active && !busy && saved && paired && connected
     }
 }
+
+// System authentication can briefly leave the app inactive. Never start
+// a transfer in the background or after an interrupted foreground wait.
+enum UpgradeReadiness {
+    enum Decision { case proceed, wait, stopped, timedOut }
+    static func decide(active: Bool, background: Bool, elapsed: TimeInterval) -> Decision {
+        if background { return .stopped }
+        if elapsed >= 15 { return .timedOut }
+        return active ? .proceed : .wait
+    }
+}

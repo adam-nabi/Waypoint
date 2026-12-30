@@ -366,6 +366,25 @@ struct InstallationTrial: View {
         Task { @MainActor in await perform(checking: false) }
     }
 
+    @MainActor private func awaitForeground(_ point: String) async throws {
+        let start = ProcessInfo.processInfo.systemUptime
+        while true {
+            try Task.checkCancellation()
+            let state = UIApplication.shared.applicationState
+            switch UpgradeReadiness.decide(active: state == .active, background: state == .background,
+                                           elapsed: ProcessInfo.processInfo.systemUptime - start) {
+            case .proceed: return
+            case .wait:
+                stage = "Waiting for Waypoint to become active " + point + "…"
+                try await Task.sleep(nanoseconds: 100_000_000)
+            case .stopped:
+                throw UpgradeIssue("Waypoint went into the background " + point + ". No update was sent. Reopen Waypoint and retry.")
+            case .timedOut:
+                throw UpgradeIssue("Waypoint stayed inactive for 15 seconds " + point + ". Close any system prompts and retry.")
+            }
+        }
+    }
+
     @MainActor private func requestHome(_ scene: UIWindowScene?) {
         guard let scene, scene.activationState == .foregroundActive else { return }
         UIApplication.shared.requestSceneSessionDestruction(scene.session, options: nil) { _ in
@@ -431,12 +450,7 @@ struct InstallationTrial: View {
                 if persist { saved = true }
                 remember = false
                 version = release.version
-                // Allow the system authentication sheet to finish dismissing.
-                for _ in 0..<20 where UIApplication.shared.applicationState == .inactive {
-                    try await Task.sleep(nanoseconds: 100_000_000)
-                }
-                try Task.checkCancellation()
-                guard UIApplication.shared.applicationState == .active else { throw UpgradeIssue("Return to Waypoint and try again.") }
+                try await awaitForeground("after signing")
                 guard !session.isBusy else { throw UpgradeIssue("Session is busy. Try again.") }
                 if session.status != .idle || session.playing || session.joystickActive {
                     stage = "Restoring GPS…"
@@ -454,8 +468,10 @@ struct InstallationTrial: View {
             #else
             guard LocalDevVPN.isConnected else { throw UpgradeIssue("Turn on your existing Loopback on Wi-Fi, then retry.") }
             #endif
-            try Task.checkCancellation()
-            guard UIApplication.shared.applicationState == .active else { throw UpgradeIssue("Return to Waypoint and try again.") }
+            try await awaitForeground("after connecting")
+            guard session.status == .idle, !session.isBusy, !session.playing, !session.joystickActive else {
+                throw UpgradeIssue("The GPS session changed while waiting. Stop simulation and retry.")
+            }
             stage = checking ? "Checking installation services…" : "Transferring update to iOS… Reopen Waypoint if it closes."
             let target = version
             if !checking { message = "Transfer started. Reopen Waypoint to check the installed version." }
