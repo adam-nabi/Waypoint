@@ -95,6 +95,7 @@ struct StatusBarView: View {
     private var display: Display {
         switch session.status {
         case .idle:
+            if SessionVPN.shared.automatic { return .status(tunnelConnected ? "Local VPN connected" : "Ready • VPN starts with session") }
             return tunnelConnected ? .notSpoofing : .connectVPN
         case .connecting:
             return .status("Connecting…")

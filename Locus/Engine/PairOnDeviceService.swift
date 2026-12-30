@@ -126,7 +126,7 @@ final class PairOnDeviceService: ObservableObject {
         teardown()
         Self.postPlainNotification(
             title: "Locus paired",
-            body: "RPPairing is ready. Connect LocalDevVPN, then teleport."
+            body: "Pairing complete. Return to Waypoint."
         )
     }
 

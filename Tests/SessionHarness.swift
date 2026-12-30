@@ -16,6 +16,18 @@ enum UIBackgroundTaskIdentifier { case invalid }
 struct BackgroundKeepAlive { var lastKnownCoordinate: CLLocationCoordinate2D?; func start() {} }
 struct PairingStore { var hasPairingFile = true; let pairingPath = "" }
 enum TunnelConfig { static let targetIP = "mock" }
+@MainActor final class SessionVPN {
+    static let shared = SessionVPN()
+    var automatic = false
+    var starts = 0
+    var stops = 0
+    var fail = false
+    func connect() async throws {
+        starts += 1
+        if fail { throw URLError(.cannotConnectToHost) }
+    }
+    func disconnect() { stops += 1 }
+}
 enum LocationEngine {
     static var isSessionActive = false
     static var calls = 0
@@ -126,6 +138,21 @@ enum LocationEngine {
         session.travelMode = .drive
         precondition(session.playbackSpeed == 13.4 * 0.25)
         print("1,000 mph route checks passed")
+        let vpn = SessionVPN.shared
+        vpn.automatic = true
+        let stops = vpn.stops
+        session.teleport(to:a, pairing:pair)
+        for _ in 0..<100 where session.isBusy { try await Task.sleep(nanoseconds: 10_000_000) }
+        precondition(session.isSpoofing && vpn.starts == 1)
+        session.teleport(to:b, pairing:pair)
+        precondition(vpn.starts == 1)
+        session.stop(pairing:pair)
+        precondition(vpn.stops == stops + 1)
+        vpn.fail = true
+        session.followRoute([a,b], pairing:pair)
+        for _ in 0..<100 where session.isBusy { try await Task.sleep(nanoseconds: 10_000_000) }
+        precondition(session.status == .idle && !session.playing && vpn.stops == stops + 2)
+        print("VPN lifecycle checks passed")
         print("Mock session passed")
     }
 }

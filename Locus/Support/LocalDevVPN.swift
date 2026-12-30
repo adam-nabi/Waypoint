@@ -146,3 +146,98 @@ enum LocalDevVPN {
         return nil
     }
 }
+
+import NetworkExtension
+
+@MainActor
+final class SessionVPN {
+    static let shared = SessionVPN()
+    private var started = false
+    private var pendingDisconnect = false
+    #if WAYPOINT_INTEGRATED
+    private var manager: NETunnelProviderManager?
+    #endif
+
+    var automatic: Bool {
+        #if WAYPOINT_INTEGRATED
+        return true
+        #else
+        return UserDefaults.standard.bool(forKey: "waypoint.loopbackShortcuts")
+        #endif
+    }
+
+    enum Failure: LocalizedError {
+        case unavailable
+        var errorDescription: String? {
+            #if WAYPOINT_INTEGRATED
+            return "Waypoint could not start its local VPN. Check the VPN permission and signing profile."
+            #else
+            return "Loopback did not connect. Check Waypoint On in Shortcuts or enable Loopback manually."
+            #endif
+        }
+    }
+
+    func connect() async throws {
+        #if WAYPOINT_INTEGRATED
+        let identifier = Bundle.main.bundleIdentifier! + ".tunnel"
+        let configurations = try await NETunnelProviderManager.loadAllFromPreferences()
+        let existing = configurations.first {
+            ($0.protocolConfiguration as? NETunnelProviderProtocol)?.providerBundleIdentifier == identifier
+        }
+        let vpn = existing ?? NETunnelProviderManager()
+        if existing == nil || !vpn.isEnabled {
+            let configuration = NETunnelProviderProtocol()
+            configuration.providerBundleIdentifier = identifier
+            configuration.serverAddress = "127.0.0.1"
+            vpn.localizedDescription = "Waypoint Local"
+            vpn.protocolConfiguration = configuration
+            vpn.isEnabled = true
+            vpn.isOnDemandEnabled = false
+            try await vpn.saveToPreferences()
+            try await vpn.loadFromPreferences()
+        }
+        manager = vpn
+        if vpn.connection.status != .connected && vpn.connection.status != .connecting {
+            try vpn.connection.startVPNTunnel()
+        }
+        started = true
+        #else
+        guard automatic, !LocalDevVPN.isConnected else { return }
+        pendingDisconnect = false
+        guard await UIApplication.shared.open(Self.shortcut("On")) else { throw Failure.unavailable }
+        started = true
+        #endif
+        for _ in 0..<100 {
+            #if WAYPOINT_INTEGRATED
+            if manager?.connection.status == .connected && LocalDevVPN.isConnected { return }
+            #else
+            if LocalDevVPN.usesLoopback { return }
+            #endif
+            try await Task.sleep(nanoseconds: 150_000_000)
+        }
+        throw Failure.unavailable
+    }
+
+    private static func shortcut(_ action: String) -> URL {
+        URL(string: "shortcuts://run-shortcut?name=Waypoint%20" + action)!
+    }
+
+    func disconnect() {
+        guard started else { return }
+        started = false
+        #if WAYPOINT_INTEGRATED
+        manager?.connection.stopVPNTunnel()
+        manager = nil
+        #else
+        pendingDisconnect = true
+        finishDisconnect()
+        #endif
+    }
+
+    func finishDisconnect() {
+        guard pendingDisconnect, UIApplication.shared.applicationState == .active else { return }
+        pendingDisconnect = false
+        guard LocalDevVPN.usesLoopback else { return }
+        UIApplication.shared.open(Self.shortcut("Off"))
+    }
+}

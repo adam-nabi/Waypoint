@@ -175,8 +175,8 @@ struct PairOnDeviceView: View {
                 Text("Paired")
                     .font(.title3.weight(.bold))
                 Text(mode == .embedded
-                     ? "Next we’ll set up LocalDevVPN."
-                     : "RPPairing file saved. Connect LocalDevVPN, then teleport.")
+                     ? "Next, review your local connection."
+                     : "Pairing saved. Open the map and choose a destination.")
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)

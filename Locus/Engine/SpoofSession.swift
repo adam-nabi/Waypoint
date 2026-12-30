@@ -206,12 +206,39 @@ final class SpoofSession: ObservableObject {
         paused = false
     }
 
+    private var startingWithVPN = false
+
+    private func prepareVPN(_ resume: @escaping () -> Void) -> Bool {
+        guard !startingWithVPN, simulated == nil, SessionVPN.shared.automatic else { return false }
+        isBusy = true
+        status = .connecting
+        lastError = nil
+        Task {
+            do {
+                try await SessionVPN.shared.connect()
+                isBusy = false
+                status = .idle
+                startingWithVPN = true
+                resume()
+                startingWithVPN = false
+                if !isBusy && simulated == nil { SessionVPN.shared.disconnect() }
+            } catch {
+                isBusy = false
+                status = .idle
+                lastError = error.localizedDescription
+                SessionVPN.shared.disconnect()
+            }
+        }
+        return true
+    }
+
     func teleport(to coordinate: CLLocationCoordinate2D, pairing: PairingStore) {
         guard !isBusy, CLLocationCoordinate2DIsValid(coordinate) else { return }
         guard pairing.hasPairingFile else {
             lastError = "Import an RPPairing file in Settings first."
             return
         }
+        if prepareVPN({ self.teleport(to: coordinate, pairing: pairing) }) { return }
         cancelPlayback()
         stopJoystick()
         pin = coordinate
@@ -242,6 +269,7 @@ final class SpoofSession: ObservableObject {
         stopHealth()
         isBusy = true
         let result = LocationEngine.clear()
+        SessionVPN.shared.disconnect()
         isBusy = false
         switch result {
         case .success:
@@ -279,6 +307,7 @@ final class SpoofSession: ObservableObject {
             lastError = "Drop a pin or teleport somewhere before using the joystick."
             return
         }
+        if prepareVPN({ self.startJoystick(pairing: pairing) }) { return }
         cancelPlayback()
         if simulated == nil {
             apply(start, pairing: pairing, markRecent: false)
@@ -312,6 +341,7 @@ final class SpoofSession: ObservableObject {
             lastError = "Check pairing and select at least two valid points."
             return
         }
+        if prepareVPN({ self.followRoute(coordinates, pairing: pairing) }) { return }
         cancelPlayback()
         stopJoystick()
         let token = generation
@@ -483,6 +513,7 @@ final class SpoofSession: ObservableObject {
                 status = .dropped(error.localizedDescription)
                 postDropNotification(error.localizedDescription)
             } else {
+                SessionVPN.shared.disconnect()
                 status = .idle
             }
         }

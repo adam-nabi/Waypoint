@@ -186,7 +186,7 @@ struct SetupFlowView: View {
                         .font(.system(size: 48, weight: .bold, design: .rounded))
                         .tracking(-0.5)
 
-                    Text("Teleport your location.\nNo computer required.")
+                    Text("Choose a pin or follow a route.")
                         .font(.title3)
                         .foregroundStyle(.secondary)
                         .multilineTextAlignment(.center)
@@ -200,7 +200,7 @@ struct SetupFlowView: View {
             Spacer()
 
             VStack(spacing: 14) {
-                Text("A short setup — about two minutes.")
+                Text("First, pair this iPhone. Then choose a location.")
                     .font(.subheadline)
                     .foregroundStyle(.tertiary)
 
@@ -298,72 +298,34 @@ struct SetupFlowView: View {
     // MARK: - LocalDevVPN
 
     private var vpnPage: some View {
-        VStack(spacing: 0) {
-            Spacer(minLength: 20)
-
-            VStack(spacing: 22) {
-                Image(systemName: "lock.shield.fill")
-                    .font(.system(size: 56, weight: .light))
-                    .foregroundStyle(LocusTheme.accent)
-
-                VStack(spacing: 10) {
-                    Text(localDevVPNInstalled ? "Connect LocalDevVPN" : "One more app")
-                        .font(.title.weight(.bold))
-
-                    Text(localDevVPNInstalled
-                         ? "LocalDevVPN is installed. Open it to turn on the private tunnel Waypoint needs, then come back here."
-                         : "Waypoint needs a local tunnel. If you already own LocalDevVPN, restore it from Purchases. Otherwise use WireGuard with Loopback.conf. Waypoint provides the local helper.")
-                        .font(.body)
-                        .foregroundStyle(.secondary)
-                        .multilineTextAlignment(.center)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-
-                VStack(alignment: .leading, spacing: 12) {
-                    if localDevVPNInstalled {
-                        tipRow(systemImage: "checkmark.circle.fill", title: "Installed", detail: "LocalDevVPN is on this iPhone.")
-                        tipRow(systemImage: "power.circle.fill", title: "Connect", detail: "Tap below to open it and start the tunnel. You’ll bounce back to Waypoint.")
+        VStack(spacing: 18) {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 20) {
+                    Image(systemName: "lock.shield.fill").font(.largeTitle).foregroundStyle(LocusTheme.accent)
+                    #if WAYPOINT_INTEGRATED
+                    Text("Ready to explore").font(.largeTitle.bold())
+                    tipRow(systemImage: "mappin", title: "Choose a destination", detail: "Tap a place on the map, then tap Teleport.")
+                    tipRow(systemImage: "checkmark.shield", title: "Allow the local VPN", detail: "The first time you start, approve Waypoint Local in the iPhone prompt. It connects to the developer service on this phone.")
+                    tipRow(systemImage: "stop.circle", title: "Finish with Stop", detail: "Waypoint asks iOS to restore your location and disconnects its VPN.")
+                    #else
+                    Text("Local connection").font(.largeTitle.bold())
+                    if LocalDevVPN.isConnected {
+                        tipRow(systemImage: "checkmark.circle", title: "VPN route detected", detail: "Close the installer before trying Teleport.")
+                    } else if localDevVPNInstalled {
+                        Button("Connect LocalDevVPN") { LocalDevVPN.openInstalled() }
                     } else {
-                        tipRow(systemImage: "arrow.down.app.fill", title: "Install", detail: "Get WireGuard and the SideInstaller loopback profile.")
-                        tipRow(systemImage: "power.circle.fill", title: "Connect", detail: "Close a-Shell mini and SideInstaller. Enable WireGuard Loopback on Wi-Fi.")
+                        tipRow(systemImage: "power", title: "Turn on Loopback", detail: "Close a-Shell mini. In WireGuard, turn on Loopback, then return here.")
+                        Link("Get WireGuard", destination: URL(string: "https://apps.apple.com/app/id1441195209")!)
+                        Link("Get the Loopback profile", destination: LocalDevVPN.appStoreURL)
                     }
-                    tipRow(systemImage: "wifi", title: "First teleport on Wi‑Fi", detail: "Start your first teleport while on Wi‑Fi. After that, it can keep working on cellular.")
-                }
-                .padding(18)
-                .locusGlass(.regular, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+                    tipRow(systemImage: "wand.and.stars", title: "Want automatic switching?", detail: "Open Waypoint settings and follow Session VPN to set up two shortcuts.")
+                    #endif
+                    tipRow(systemImage: "wifi", title: "Start on Wi-Fi", detail: "Choose a pin and tap Teleport. Check the result in Maps.")
+                }.frame(maxWidth: .infinity, alignment: .leading).padding(.top, 24)
             }
-            .padding(.horizontal, 24)
-
-            Spacer()
-
-            VStack(spacing: 12) {
-                Button {
-                    if localDevVPNInstalled {
-                        LocalDevVPN.openInstalled()
-                    } else {
-                        LocalDevVPN.openAppStore()
-                    }
-                } label: {
-                    HStack(spacing: 8) {
-                        Image(systemName: localDevVPNInstalled ? "lock.shield.fill" : "apple.logo")
-                        Text(localDevVPNInstalled ? "Open LocalDevVPN" : "Loopback guide")
-                            .fontWeight(.semibold)
-                    }
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 16)
-                    .foregroundStyle(.primary)
-                    .locusGlass(.interactive, in: Capsule())
-                    .contentShape(Capsule())
-                }
-                .buttonStyle(.plain)
-
-                primaryButton("I’ve connected it — continue") {
-                    onFinished()
-                }
-            }
-            .padding(.horizontal, 24)
-            .padding(.bottom, 28)
+            primaryButton("Open map") { onFinished() }
         }
+        .padding(24)
     }
 
     private func tipRow(systemImage: String, title: String, detail: String) -> some View {

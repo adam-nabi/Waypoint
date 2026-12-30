@@ -52,6 +52,7 @@ struct LocusApp: App {
             }
             .environmentObject(updates)
             .task(id: phase) {
+                if phase == .active { SessionVPN.shared.finishDisconnect() }
                 if phase == .active && automatic { await updates.check() }
             }
             .environmentObject(session)
@@ -96,6 +97,9 @@ final class WaypointUpdates: ObservableObject {
     private var release: WaypointFeed.Release?
 
     func check(force: Bool = false) async {
+        #if WAYPOINT_INTEGRATED
+        return
+        #else
         guard !checking else { return }
         if !force, let checked, Date().timeIntervalSince(checked) < 21600 { return }
         checking = true
@@ -141,6 +145,7 @@ final class WaypointUpdates: ObservableObject {
         } catch {
             note = "Couldn’t prepare the update. Check your connection and retry."
         }
+        #endif
     }
 
     private static func matches(_ file: URL, _ release: WaypointFeed.Release) -> Bool {
@@ -169,6 +174,7 @@ final class WaypointUpdates: ObservableObject {
     }
 }
 
+#if !WAYPOINT_INTEGRATED
 struct WaypointUpdateIntent: AppIntent {
     static var title: LocalizedStringResource = "Check for Waypoint Update"
     static var description = IntentDescription("Downloads and checks the latest release. Returns true if a new version is ready and Waypoint is idle.")
@@ -182,3 +188,4 @@ struct WaypointUpdateIntent: AppIntent {
         return .result(value: ready)
     }
 }
+#endif

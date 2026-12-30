@@ -27,7 +27,15 @@ struct SettingsView: View {
     var body: some View {
         NavigationStack {
             List {
+                #if WAYPOINT_INTEGRATED
+                Section("Waypoint One") {
+                    Label("Built-in local VPN", systemImage: "lock.shield")
+                    Text("Start a session to connect. Tap Stop to restore location and disconnect.").font(.footnote)
+                }
+                #else
                 UpdateControls()
+                LoopbackControls()
+                #endif
                 Section {
                     Label {
                         Text(pairing.hasPairingFile ? "RPPairing file installed" : "No pairing file")
@@ -61,10 +69,11 @@ struct SettingsView: View {
                     Text("Developer pairing")
                 } footer: {
                     Text(supportsOnDevicePairing
-                         ? "On iOS 27, use Pair on this iPhone — no computer. Locus advertises a pairable host; confirm the 6-digit code under Settings › Privacy & Security › Developer Mode › Pair with Host. On older iOS, import an RPPairing file from idevice_pair (not a SideStore lockdown .mobiledevicepairing). LiveContainer: enable Fix File Picker on Locus, or use Paste / Share → LiveContainer → Locus."
-                         : "Import an RPPairing file from idevice_pair (not a SideStore lockdown .mobiledevicepairing). If the file picker fails (common in LiveContainer), enable Fix File Picker on the app, share the file into LiveContainer → Locus, or copy the plist and use Paste.")
+                         ? "In iPhone Settings, open Privacy & Security → Developer Mode. Choose Locus and enter the six-digit code."
+                         : "Import the Remote Pairing file from your computer. Keep it private.")
                 }
 
+                #if !WAYPOINT_INTEGRATED
                 Section {
                     TextField("Device tunnel IP", text: $tunnelIP)
                         .textInputAutocapitalization(.never)
@@ -105,6 +114,7 @@ struct SettingsView: View {
                     Text("If interrupted, restore data manually. Use Wi-Fi if the tunnel stays unavailable.").foregroundStyle(.secondary)
                 }
 
+                #endif
                 Section("Privacy") {
                     Text("Favorites, recents and scheduled trips are stored locally. Map search and road directions use Apple services.")
                         .font(.footnote)
@@ -298,6 +308,25 @@ private struct UpdateControls: View {
             ShareLink(item: WaypointUpdates.guide) { Label("Share Waypoint", systemImage: "person.badge.plus") }
         } header: { Text("Updates") } footer: {
             Text("Checks GitHub on launch and on return after six hours. Downloads can use cellular data. Your signer completes installation.")
+        }
+    }
+}
+
+struct LoopbackControls: View {
+    @AppStorage("waypoint.loopbackShortcuts") private var automatic = false
+
+    var body: some View {
+        Section("Session VPN") {
+            Toggle("Use my Loopback shortcuts", isOn: $automatic)
+            DisclosureGroup("Set up automatic connection") {
+                Text("In Shortcuts, create two shortcuts with these exact names. In each, add Set VPN and then Open App → Waypoint.")
+                Text("Waypoint On").bold()
+                Text("Set VPN → Connect → Loopback")
+                Text("Waypoint Off").bold()
+                Text("Set VPN → Disconnect → Loopback")
+                Link("Open Shortcuts", destination: URL(string: "shortcuts://")!)
+            }
+            Text("Turn on after setup. Start with Loopback off. Stop ends a connection Waypoint started. If a timer ends in the background, reopen Waypoint to finish disconnecting.").font(.footnote)
         }
     }
 }

@@ -106,6 +106,7 @@ enum LocationEngine {
                 helperRunning = true
             }
             let code = setLocked(latitude: latitude, longitude: longitude, pairingPath: pairingPath, deviceIP: deviceIP)
+            if code != ok && locationSimulation == nil { releaseHelper() }
             result = code == ok ? .success(()) : .failure(tunnelError ?? .from(code: code))
         }
         return result

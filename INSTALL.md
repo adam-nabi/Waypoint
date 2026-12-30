@@ -1,10 +1,16 @@
-# Install Waypoint on iPhone
+# Install Waypoint
+
+**If someone sent you a signed Waypoint One invitation**, follow their installation link. Open Waypoint, tap **Pair on this iPhone** on iOS 27 and follow the prompts. Choose a pin on Wi-Fi and tap **Teleport**. Allow the Waypoint Local VPN when iOS asks. Tap **Stop** when finished. Verify your real location in Maps before navigating.
+
+**If you have the public download**, choose Waypoint.ipa for free signing. Start below. The separate WaypointOne.ipa is for developers with Network Extension provisioning. Both downloads require signing.
+
+## Free installation on iOS 27
 
 [Download the latest IPA](https://github.com/adam-nabi/Waypoint/releases/latest/download/Waypoint.ipa) · [Release details](https://github.com/adam-nabi/Waypoint/releases/latest) · [Source code](https://github.com/adam-nabi/Waypoint)
 
 Waypoint is a free location simulator for testing. It can change the location other apps receive. Stop it and check your real position in Maps before navigating. The IPA needs signing. Opening it in Files alone will not install it.
 
-## Already have siboot?
+### Already have siboot?
 
 On Wi-Fi, enable WireGuard Loopback. Stop any simulation and close Waypoint. Paste this one line at the a-Shell mini terminal prompt and press Return.
 
@@ -20,7 +26,7 @@ Follow the signing prompts. For updates keep the app installed and use your orig
 https://github.com/adam-nabi/Waypoint/releases/latest/download/Waypoint.ipa
 ```
 
-## Starting from scratch on iOS 27
+### First time?
 
 1. On Wi-Fi, install [WireGuard](https://apps.apple.com/app/id1441195209) and [a-Shell mini](https://apps.apple.com/app/id1543537943).
 2. Download [Loopback.conf from SideInstaller](https://sideinstaller.net/loopback). In WireGuard tap **+ → Create from file or archive**, choose the file and enable Loopback.
@@ -57,3 +63,23 @@ https://github.com/adam-nabi/Waypoint/releases/latest/download/source.json
 ```
 
 If the installer cannot connect, close Waypoint and other loopback helpers, reconnect Loopback on Wi-Fi and retry. After installation close the installer before opening Waypoint. Keep your existing app and pairing.
+
+
+## Automatic Loopback for free installations
+
+Open Shortcuts and create these two shortcuts. For each one add **Set VPN**, select **Loopback**, then add **Open App** and select **Waypoint**.
+
+| Shortcut name | Set VPN action |
+| --- | --- |
+| Waypoint On | Connect |
+| Waypoint Off | Disconnect |
+
+Turn Loopback off, then enable **Waypoint → Settings → Session VPN → Use my Loopback shortcuts**. Start a session in Waypoint. When finished, tap Stop. Keep the app open for the switch. If the timer ends in the background, reopen Waypoint. If you force-close or cancel Shortcuts, check WireGuard and disconnect manually. Waypoint leaves a manually connected VPN under your control.
+
+## For the publisher of Waypoint One
+
+Use a developer account with Network Extensions enabled on both the main app ID and its .tunnel extension. Both must be signed and provisioned for the target devices. A public unsigned IPA does not provide a signing identity or device enrollment.
+
+On a Mac with Xcode and XcodeGen, run `bash fetch-library.sh`, then `xcodegen generate --spec standalone.yml`. Open WaypointStandalone.xcodeproj, set WAYPOINT_ID to your registered bundle ID, choose the same team for both targets and build the WaypointOne scheme. Update using the same distribution channel. Never distribute pairing files. Test start, Stop, timeout, denied VPN permission and restoration on a physical iPhone before sharing.
+
+The experimental extension uses a local route to 10.7.0.1 only. It requests shutdown on Stop and after 90 seconds without local TCP traffic. A finished route holds the final location until Stop or the session timer. A VPN disconnect alone does not guarantee location restoration.
