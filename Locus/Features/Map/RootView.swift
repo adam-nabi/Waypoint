@@ -54,14 +54,14 @@ struct RootView: View {
                 let previous = link
                 link = kind
                 session.network = kind
-                if !previous.isEmpty && kind != "Offline" {
+                if !updates.installing && !previous.isEmpty && kind != "Offline" {
                     session.refreshConnection(pairing)
                 }
             }
         }
         .task {
             while !Task.isCancelled {
-                session.checkClock(pairing)
+                if !updates.installing { session.checkClock(pairing) }
                 do { try await Task.sleep(nanoseconds: 500_000_000) }
                 catch { return }
             }

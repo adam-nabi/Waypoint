@@ -51,6 +51,8 @@ jobs:
           test -x integrated/Payload/Locus.app/PlugIns/WaypointTunnel.appex/WaypointTunnel
           (cd integrated && zip -qry ../WaypointOne.ipa Payload)
           unzip -tq WaypointOne.ipa
+      - name: Test local signing with a disposable identity
+        run: bash Tests/check-upgrade.sh
       - uses: actions/upload-artifact@v4
         with:
           name: Waypoint

@@ -48,6 +48,8 @@ enum PersonalUpgrade {
         let payload = work.appendingPathComponent("Payload")
         let app = payload.appendingPathComponent("Locus.app")
         var mapping = [String: Data]()
+        let plugins = try fm.contentsOfDirectory(atPath: app.appendingPathComponent("PlugIns").path)
+        guard plugins == ["WaypointTunnel.appex"] else { throw UpgradeIssue("Unexpected plug-ins.") }
         let (certificate, identity) = try signingIdentity(keyFile, password)
         for part in ["", "PlugIns/WaypointTunnel.appex"] {
             let old = part.isEmpty ? bundle : bundle.appendingPathComponent(part)
@@ -75,7 +77,10 @@ enum PersonalUpgrade {
         defer { if scoped { url.stopAccessingSecurityScopedResource() } }
         guard !password.isEmpty, (try url.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? Int.max) < 1_000_000
         else { throw UpgradeIssue("Choose a password-protected signing identity.") }
-        let options = [kSecImportExportPassphrase as String: password]
+        var options: [String: Any] = [kSecImportExportPassphrase as String: password]
+        #if os(macOS)
+        options[kSecImportToMemoryOnly as String] = true
+        #endif
         var records: CFArray?
         guard SecPKCS12Import(try Data(contentsOf: url) as CFData, options as CFDictionary, &records) == errSecSuccess,
               let items = records as? [[String: Any]], items.count == 1,
@@ -113,7 +118,7 @@ struct InstallationTrial: View {
     @State private var key: URL?
     @State private var running = false
     @State private var message = ""
-    @State private var stage = ""
+    @State private var stage = "Preparing…"
     @AppStorage("waypoint.pendingUpgrade") private var pending = ""
 
     var body: some View {
@@ -188,10 +193,12 @@ struct InstallationTrial: View {
                 }.value
                 version = release.version
                 try Task.checkCancellation()
+                guard UIApplication.shared.applicationState == .active else { throw UpgradeIssue("Return to Waypoint and try again.") }
                 guard !session.isBusy else { throw UpgradeIssue("Session is busy. Try again.") }
                 if session.status != .idle || session.playing || session.joystickActive {
                     stage = "Restoring GPS…"
-                    session.stop(pairing: pairing)
+                    ownsVPN = true
+                    session.stop(pairing: pairing, keepTunnelForUpgrade: true)
                 }
             }
             guard session.status == .idle, !session.isBusy, !session.playing, !session.joystickActive else {
@@ -201,6 +208,7 @@ struct InstallationTrial: View {
             ownsVPN = true
             try await vpn.connect()
             try Task.checkCancellation()
+            guard UIApplication.shared.applicationState == .active else { throw UpgradeIssue("Return to Waypoint and try again.") }
             stage = checking ? "Checking installation services…" : "Transferring update to iOS… Reopen Waypoint if it closes."
             let target = version
             let signed = payload

@@ -85,6 +85,7 @@ struct LocusApp: App {
     }
 
     private func handleIncoming(_ url: URL) {
+        guard !updates.installing else { return }
         let ext = url.pathExtension.lowercased()
         if ["plist", "mobiledevicepairing", "mobiledevicepair"].contains(ext) {
             try? pairing.importPairing(from: url)
