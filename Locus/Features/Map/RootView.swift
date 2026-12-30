@@ -17,9 +17,14 @@ struct RootView: View {
             MapHomeView()
 
             VStack(spacing: 6) {
-                if updates.showBanner, let version = updates.available, !session.isSpoofing {
+                if updates.showBanner, let version = updates.available, session.status == .idle, !session.isBusy {
                     HStack {
-                        Button("Update to " + version + " • Instructions") { showSettings = true }
+                        #if WAYPOINT_INTEGRATED
+                        Button("Review update " + version) { showSettings = true }
+                        #else
+                        Button("Update to " + version) { updates.install(session) }
+                            .disabled(updates.checking)
+                        #endif
                         Spacer()
                         Button("Later") {
                             UserDefaults.standard.set(version, forKey: "waypoint.later")

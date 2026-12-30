@@ -66,4 +66,4 @@ jobs:
           fi
           gh release create "$tag" --target "$GITHUB_SHA" --title "Waypoint $tag" \
             --notes 'Both builds are unsigned. Use Waypoint.ipa with siboot. WaypointOne.ipa requires Network Extension provisioning for the app and extension. See INSTALL.md.' \
-            Waypoint.ipa Waypoint.ipa.sha256 source.json WaypointOne.ipa WaypointOne.ipa.sha256
+            Waypoint.ipa Waypoint.ipa.sha256 source.json one.json WaypointOne.ipa WaypointOne.ipa.sha256

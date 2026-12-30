@@ -78,19 +78,25 @@ struct TunnelFailure {
 
 struct WaypointFeed: Decodable {
     static let base = "https://github.com/adam-nabi/Waypoint"
+    #if WAYPOINT_INTEGRATED
+    static let source = base + "/releases/latest/download/one.json"
+    static let filename = "WaypointOne.ipa"
+    #else
     static let source = base + "/releases/latest/download/source.json"
+    static let filename = "Waypoint.ipa"
+    #endif
     struct Release: Decodable {
         let version, downloadURL, sha256: String
         let size: Int
         var valid: Bool {
             version.range(of: #"^[0-9]{1,6}\.[0-9]{1,6}\.[0-9]{1,6}$"#, options: .regularExpression) != nil &&
             version.allSatisfy { "0123456789.".contains($0) } &&
-            downloadURL == WaypointFeed.base + "/releases/download/v" + version + "/Waypoint.ipa" &&
+            downloadURL == WaypointFeed.base + "/releases/download/v" + version + "/" + WaypointFeed.filename &&
             sha256.utf8.count == 64 && sha256.allSatisfy { "0123456789abcdef".contains($0) } &&
             (1...50_000_000).contains(size)
         }
         var installerURL: URL? {
-            guard valid else { return nil }
+            guard valid, WaypointFeed.filename == "Waypoint.ipa" else { return nil }
             let command = "siboot install " + downloadURL
             guard let encoded = command.addingPercentEncoding(withAllowedCharacters: .alphanumerics) else { return nil }
             return URL(string: "ashellmini:" + encoded)

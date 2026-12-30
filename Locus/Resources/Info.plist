@@ -50,8 +50,13 @@
 		<string>_remotepairing-pairable-host._tcp</string>
 		<string>_remoted._tcp</string>
 	</array>
+	<key>BGTaskSchedulerPermittedIdentifiers</key>
+	<array>
+		<string>app.waypoint.gpsstudio.updates</string>
+	</array>
 	<key>UIBackgroundModes</key>
 	<array>
+		<string>fetch</string>
 		<string>audio</string>
 		<string>location</string>
 		<string>processing</string>

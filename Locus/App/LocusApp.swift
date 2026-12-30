@@ -1,3 +1,5 @@
+import BackgroundTasks
+import UserNotifications
 import CryptoKit
 import SwiftUI
 import AppIntents
@@ -52,6 +54,7 @@ struct LocusApp: App {
             }
             .environmentObject(updates)
             .task(id: phase) {
+                if phase == .background { updates.scheduleRefresh() }
                 if phase == .active { SessionVPN.shared.finishDisconnect() }
                 if phase == .active && automatic { await updates.check() }
             }
@@ -67,6 +70,9 @@ struct LocusApp: App {
                     setupComplete = true
                 }
             }
+        }
+        .backgroundTask(.appRefresh(WaypointUpdates.refreshID)) {
+            await WaypointUpdates.shared.refreshInBackground()
         }
     }
 
@@ -96,10 +102,57 @@ final class WaypointUpdates: ObservableObject {
     static let guide = URL(string: WaypointFeed.base + "/blob/main/INSTALL.md")!
     private var release: WaypointFeed.Release?
 
-    func check(force: Bool = false) async {
-        #if WAYPOINT_INTEGRATED
-        return
-        #else
+    nonisolated static let refreshID = "app.waypoint.gpsstudio.updates"
+    @Published var scheduleNote = ""
+    private var enabled: Bool {
+        UserDefaults.standard.object(forKey: "waypoint.updateChecks") as? Bool ?? true
+    }
+
+    func scheduleRefresh() {
+        let scheduler = BGTaskScheduler.shared
+        guard enabled else {
+            scheduler.cancel(taskRequestWithIdentifier: Self.refreshID)
+            scheduleNote = ""
+            showBanner = false
+            return
+        }
+        let request = BGAppRefreshTaskRequest(identifier: Self.refreshID)
+        let next = UserDefaults.standard.object(forKey: "waypoint.nextRefresh") as? Date
+        let date = next.flatMap { $0 > Date() ? $0 : nil } ?? Date().addingTimeInterval(6 * 3600)
+        request.earliestBeginDate = date
+        do {
+            try scheduler.submit(request)
+            UserDefaults.standard.set(date, forKey: "waypoint.nextRefresh")
+            scheduleNote = ""
+        } catch {
+            scheduleNote = "Background checks unavailable. Check Background App Refresh in iPhone Settings. Waypoint also checks when opened."
+        }
+    }
+
+    func refreshInBackground() async {
+        UserDefaults.standard.removeObject(forKey: "waypoint.nextRefresh")
+        scheduleRefresh()
+        guard enabled, !checking, RunningWaypoint.session.status == .idle else { return }
+        await check(force: true, background: true)
+    }
+
+    private func announce(_ version: String) async {
+        let center = UNUserNotificationCenter.current()
+        let settings = await center.notificationSettings()
+        let defaults = UserDefaults.standard
+        guard enabled, settings.authorizationStatus == .authorized,
+              defaults.string(forKey: "waypoint.notified") != version,
+              defaults.string(forKey: "waypoint.later") != version else { return }
+        let content = UNMutableNotificationContent()
+        content.title = "Waypoint " + version + " is ready"
+        content.body = "Open Waypoint to finish installing the update."
+        do {
+            try await center.add(UNNotificationRequest(identifier: Self.refreshID, content: content, trigger: nil))
+            defaults.set(version, forKey: "waypoint.notified")
+        } catch { /* The map banner also offers the update. */ }
+    }
+
+    func check(force: Bool = false, background: Bool = false) async {
         guard !checking else { return }
         if !force, let checked, Date().timeIntervalSince(checked) < 21600 { return }
         checking = true
@@ -112,16 +165,23 @@ final class WaypointUpdates: ObservableObject {
             else { throw URLError(.badServerResponse) }
             let latest = try JSONDecoder().decode(WaypointFeed.self, from: data).update(from: current)
             let folder = URL.cachesDirectory.appendingPathComponent("WaypointUpdates", isDirectory: true)
-            let file = folder.appendingPathComponent("Waypoint.ipa")
-            package = nil
-            release = nil
-            available = nil
-            showBanner = false
+            let file = folder.appendingPathComponent(WaypointFeed.filename)
             guard let latest else {
+                package = nil
+                release = nil
+                available = nil
+                showBanner = false
+                UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: [Self.refreshID])
                 try? FileManager.default.removeItem(at: file)
                 checked = Date()
                 note = "Waypoint is up to date."
                 return
+            }
+            if release?.version != latest.version {
+                release = nil
+                package = nil
+                available = nil
+                showBanner = false
             }
             note = "Preparing Waypoint " + latest.version + "…"
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -132,20 +192,20 @@ final class WaypointUpdates: ObservableObject {
                     note = "Update verification failed. Try again later."
                     return
                 }
-                try? FileManager.default.removeItem(at: file)
-                try FileManager.default.moveItem(at: temp, to: file)
+                try Task.checkCancellation()
+                try Data(contentsOf: temp, options: .mappedIfSafe).write(to: file, options: .atomic)
             }
             try Task.checkCancellation()
             checked = Date()
             release = latest
             available = latest.version
             package = file
-            showBanner = force || UserDefaults.standard.string(forKey: "waypoint.later") != latest.version
+            showBanner = (force && !background) || UserDefaults.standard.string(forKey: "waypoint.later") != latest.version
             note = "Version " + latest.version + " downloaded and checked. Sign to finish."
+            if background { await announce(latest.version) }
         } catch {
             note = "Couldn’t prepare the update. Check your connection and retry."
         }
-        #endif
     }
 
     private static func matches(_ file: URL, _ release: WaypointFeed.Release) -> Bool {
@@ -162,8 +222,15 @@ final class WaypointUpdates: ObservableObject {
             note = "Stop the session and wait for the update check to finish first."
             return
         }
+        guard LocalDevVPN.isConnected else {
+            session.lastError = "Turn on WireGuard Loopback on Wi-Fi, then tap Update again."
+            return
+        }
         UIApplication.shared.open(url) { opened in
-            if !opened { self.note = "Install a-Shell mini and siboot, or save the IPA for your signer." }
+            if !opened {
+                self.note = "Install a-Shell mini and siboot, or save the IPA for your signer."
+                session.lastError = self.note
+            }
         }
     }
 

@@ -23,4 +23,18 @@ app = dict(name='Waypoint', appPermissions=dict(privacy=privacy, entitlements=[]
 feed = dict(name='Waypoint', identifier='app.waypoint.updates', apps=[app], iconURL=icon, website=repo)
 pathlib.Path('source.json').write_text(json.dumps(feed, indent=2))
 pathlib.Path('Waypoint.ipa.sha256').write_text(f'{digest}  Waypoint.ipa\n')
+one = pathlib.Path('WaypointOne.ipa')
+with zipfile.ZipFile(one) as archive:
+    assert archive.testzip() is None
+    integrated = plistlib.loads(archive.read('Payload/Locus.app/Info.plist'))
+    extension = plistlib.loads(archive.read('Payload/Locus.app/PlugIns/WaypointTunnel.appex/Info.plist'))
+    for key in ('CFBundleShortVersionString', 'CFBundleVersion'):
+        assert integrated[key] == extension[key] == info[key]
+    assert integrated['CFBundleIdentifier'] == info['CFBundleIdentifier']
+    assert extension['CFBundleIdentifier'] == info['CFBundleIdentifier'] + '.tunnel'
+one_entry = dict(entry, size=one.stat().st_size, sha256=hashlib.sha256(one.read_bytes()).hexdigest(),
+                 downloadURL=f'{repo}/releases/download/v{version}/WaypointOne.ipa')
+one_app = dict(app, name='Waypoint One', versions=[one_entry])
+one_feed = dict(feed, name='Waypoint One', identifier='app.waypoint.one.updates', apps=[one_app])
+pathlib.Path('one.json').write_text(json.dumps(one_feed, indent=2))
 print('v'+version)

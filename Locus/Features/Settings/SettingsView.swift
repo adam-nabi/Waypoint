@@ -33,9 +33,9 @@ struct SettingsView: View {
                     Text("Start a session to connect. Tap Stop to restore location and disconnect.").font(.footnote)
                 }
                 #else
-                UpdateControls()
                 LoopbackControls()
                 #endif
+                UpdateControls()
                 Section {
                     Label {
                         Text(pairing.hasPairingFile ? "RPPairing file installed" : "No pairing file")
@@ -290,24 +290,30 @@ private struct UpdateControls: View {
         Section {
             Toggle("Auto-download updates", isOn: $automatic)
                 .onChange(of: automatic) { _, enabled in
+                    updates.scheduleRefresh()
                     if enabled { Task { await updates.check(force: true) } }
                     else { updates.showBanner = false }
                 }
             Text(updates.note).font(.footnote)
+            if !updates.scheduleNote.isEmpty { Text(updates.scheduleNote).font(.footnote) }
             Button(updates.checking ? "Checking…" : "Check now") {
                 Task { await updates.check(force: true) }
             }.disabled(updates.checking)
             if let package = updates.package {
+                #if WAYPOINT_INTEGRATED
+                Text("Send this build to the person who signed Waypoint One. Both the app and VPN extension need signing.").font(.footnote)
+                #else
                 Button("Update with siboot") { updates.install(session) }
                     .disabled(session.status != .idle || session.isBusy || updates.checking)
-                ShareLink(item: package) { Label("Save or share verified IPA", systemImage: "square.and.arrow.up") }
                 Button("Copy terminal command") { updates.copyCommand() }
                 Text("Stop any session first. On Wi-Fi with Loopback on, siboot fetches this version again for signing. Use the same account.").font(.footnote)
+                #endif
+                ShareLink(item: package) { Label("Save or share verified IPA", systemImage: "square.and.arrow.up") }
             }
             Link("Setup and scheduled updates", destination: WaypointUpdates.guide)
             ShareLink(item: WaypointUpdates.guide) { Label("Share Waypoint", systemImage: "person.badge.plus") }
         } header: { Text("Updates") } footer: {
-            Text("Checks GitHub on launch and on return after six hours. Downloads can use cellular data. Your signer completes installation.")
+            Text("Checks on launch and requests background checks every six hours. iOS chooses when to run them. Downloads can use cellular data. Your signer finishes installation.")
         }
     }
 }
