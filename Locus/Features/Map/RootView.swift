@@ -8,6 +8,7 @@ struct RootView: View {
     @EnvironmentObject private var pairing: PairingStore
     @State private var link = ""
     @State private var showSettings = false
+    @State private var reviewUpdate = false
     @State private var showPlaces = false
 
     var body: some View {
@@ -19,12 +20,8 @@ struct RootView: View {
             VStack(spacing: 6) {
                 if updates.showBanner, let version = updates.available, session.status == .idle, !session.isBusy {
                     HStack {
-                        #if WAYPOINT_INTEGRATED
-                        Button("Review update " + version) { showSettings = true }
-                        #else
-                        Button("Update to " + version) { updates.install(session) }
-                            .disabled(updates.checking)
-                        #endif
+                        Button("Review update " + version) { reviewUpdate = true }
+                            .disabled(updates.checking || updates.refreshingCatalog)
                         Spacer()
                         Button("Later") {
                             UserDefaults.standard.set(version, forKey: "waypoint.later")
@@ -40,6 +37,7 @@ struct RootView: View {
             .padding(.horizontal, 16)
             .padding(.bottom, 8)
         }
+        .fullScreenCover(isPresented: $reviewUpdate) { WaypointUpdateScreen() }
         .task {
             let monitor = NWPathMonitor()
             let stream = AsyncStream<String> { continuation in

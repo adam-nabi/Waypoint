@@ -1,8 +1,8 @@
 {
   "schema": 1,
-  "revision": 1,
-  "speeds": [100, 500, 1000, 2500, 5000, 10000],
-  "minutes": [5, 15, 30, 60, 120],
+  "revision": 2,
+  "speeds": [100, 500, 1000, 2500, 5000, 7500, 10000],
+  "minutes": [5, 15, 30, 60, 120, 240],
   "routes": [
     {
       "name": "San Francisco to Alcatraz",

@@ -4,7 +4,7 @@
 
 1. Connect to Wi-Fi. Get [WireGuard](https://apps.apple.com/app/id1441195209) and [a-Shell mini](https://apps.apple.com/app/id1543537943).
 2. Download [Loopback.conf](https://sideinstaller.net/loopback). Open WireGuard, tap **+ → Create from file or archive**, select the file and switch Loopback on.
-3. Open a-Shell mini. Copy the entire line below, paste it and press Return. It sets up siboot if needed, then starts installing the latest free edition. [Review the installer](install.sh) and [siboot setup](https://github.com/FrizzleM/siboot/blob/main/ashell/README.md#running-it) before running it.
+3. Open a-Shell mini. Copy the entire line below, paste it and press Return. It sets up siboot if needed, then starts installing the latest Waypoint build. [Review the installer](install.sh) and [siboot setup](https://github.com/FrizzleM/siboot/blob/main/ashell/README.md#running-it) before running it.
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/adam-nabi/Waypoint/main/install.sh | sh
@@ -36,7 +36,9 @@ https://github.com/adam-nabi/Waypoint/releases/latest/download/Waypoint.ipa
 
 From 1.0.13, **Auto-download updates** checks on launch and requests background time from iOS every six hours. Timing depends on iOS and Background App Refresh. Allow notifications for a reminder once a new release is ready. Open the app normally after a force quit.
 
-For the free edition, stop any simulation, enable Loopback on Wi-Fi and tap **Update** on the map. This opens siboot to fetch the same version for signing. Complete any prompts. To use the checked file directly, choose **Settings → Save or share verified IPA**.
+In 1.0.15, **Settings → Software update** checks and applies live content inside Waypoint. The full-screen view blocks map input while checking. Restore the previous set of presets in Settings to pause automatic downloads. Checking manually fetches current content again. Both packaging options include the same features without a subscription.
+
+Native releases download and verify separately. The screen lists the installed version and never replaces the running executable. For the external Loopback build, stop any simulation, enable Loopback on Wi-Fi and choose **Settings → Manual installation options → Update with siboot**. This opens siboot to fetch the same version for signing. Complete any prompts. To use the checked file directly, choose **Settings → Save or share verified IPA**.
 
 Waypoint One downloads its own separate build. The publisher must sign the app and its VPN extension. Use the same distribution channel for each update.
 
@@ -64,7 +66,7 @@ https://github.com/adam-nabi/Waypoint/releases/latest/download/source.json
 If the installer cannot connect, close Waypoint and other loopback helpers, reconnect Loopback on Wi-Fi and retry. After installation close the installer before opening Waypoint. Keep your existing app and pairing.
 
 
-## Automatic Loopback for free installations
+## Automatic Loopback with WireGuard
 
 Open Shortcuts and create these two shortcuts. For each one add **Set VPN**, select **Loopback**, then add **Open App** and select **Waypoint**.
 

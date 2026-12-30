@@ -109,7 +109,26 @@ final class WaypointUpdates: ObservableObject {
     @Published private(set) var catalogNote = ""
     private let catalogFile = URL.applicationSupportDirectory.appendingPathComponent("WaypointCatalog.json")
 
+    @Published private(set) var canRestore = false
+    private let previousFile = URL.applicationSupportDirectory.appendingPathComponent("WaypointPrevious.json")
+
+    func restorePrevious() {
+        guard !refreshingCatalog else { return }
+        do {
+            let bytes = try Data(contentsOf: previousFile)
+            guard let previous = LiveCatalog.decode(bytes, after: -1), previous.revision < catalog.revision else {
+                throw URLError(.badServerResponse)
+            }
+            try bytes.write(to: catalogFile, options: .atomic)
+            catalog = previous
+            canRestore = false
+            try? FileManager.default.removeItem(at: previousFile)
+            catalogNote = "Restored previous presets. Automatic downloads are paused."
+        } catch { catalogNote = "Couldn’t restore presets. Your current version is unchanged." }
+    }
+
     private init() {
+        canRestore = FileManager.default.fileExists(atPath: previousFile.path)
         if let bytes = try? Data(contentsOf: catalogFile),
            let saved = LiveCatalog.decode(bytes, after: 0) {
             catalog = saved
@@ -123,7 +142,7 @@ final class WaypointUpdates: ObservableObject {
         do {
             let url = URL(string: "https://raw.githubusercontent.com/adam-nabi/Waypoint/main/live.json")!
             let request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 10)
-            let (bytes, response) = try await URLSession.shared.data(for: request)
+            let (bytes, response) = try await Self.transfer.data(for: request)
             try Task.checkCancellation()
             guard (response as? HTTPURLResponse)?.statusCode == 200,
                   let candidate = LiveCatalog.decode(bytes, after: 0) else {
@@ -134,14 +153,21 @@ final class WaypointUpdates: ObservableObject {
                 return
             }
             try FileManager.default.createDirectory(at: catalogFile.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try JSONEncoder().encode(catalog).write(to: previousFile, options: .atomic)
             try bytes.write(to: catalogFile, options: .atomic)
             catalog = candidate
-            catalogNote = "New presets applied."
+            canRestore = true
+            catalogNote = "Live update applied."
         } catch {
             if !Task.isCancelled { catalogNote = "Couldn’t refresh presets. Your saved options are still available." }
         }
     }
 
+    private static let transfer: URLSession = {
+        let config = URLSessionConfiguration.ephemeral
+        config.timeoutIntervalForResource = 45
+        return URLSession(configuration: config)
+    }()
     private var checked: Date?
     @Published var package: URL?
     static let guide = URL(string: WaypointFeed.base + "/blob/main/INSTALL.md")!
@@ -195,7 +221,7 @@ final class WaypointUpdates: ObservableObject {
         #if WAYPOINT_INTEGRATED
         content.body = "A new Waypoint One build is available for signing."
         #else
-        content.body = "Open Waypoint to finish installing the update."
+        content.body = "Download verified. This app build still requires signing."
         #endif
         do {
             try await center.add(UNNotificationRequest(identifier: Self.refreshID, content: content, trigger: nil))
@@ -207,10 +233,15 @@ final class WaypointUpdates: ObservableObject {
         guard !checking else { return }
         if !force, let checked, Date().timeIntervalSince(checked) < 21600 { return }
         checking = true
+        package = nil
+        release = nil
+        available = nil
+        showBanner = false
+        note = "Checking for releases…"
         defer { checking = false }
         do {
             let request = URLRequest(url: URL(string: WaypointFeed.source)!, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 15)
-            let (data, response) = try await URLSession.shared.data(for: request)
+            let (data, response) = try await Self.transfer.data(for: request)
             guard (response as? HTTPURLResponse)?.statusCode == 200, data.count < 100000,
                   let current = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String
             else { throw URLError(.badServerResponse) }
@@ -228,16 +259,12 @@ final class WaypointUpdates: ObservableObject {
                 note = "Waypoint is up to date."
                 return
             }
-            if release?.version != latest.version {
-                release = nil
-                package = nil
-                available = nil
-                showBanner = false
-            }
             note = "Preparing Waypoint " + latest.version + "…"
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
             if !Self.matches(file, latest) {
-                let (temp, reply) = try await URLSession.shared.download(from: URL(string: latest.downloadURL)!)
+                note = "Downloading Waypoint " + latest.version + "…"
+                let (temp, reply) = try await Self.transfer.download(for: URLRequest(url: URL(string: latest.downloadURL)!, timeoutInterval: 30))
+                note = "Verifying download…"
                 defer { try? FileManager.default.removeItem(at: temp) }
                 guard (reply as? HTTPURLResponse)?.statusCode == 200, Self.matches(temp, latest) else {
                     note = "Update verification failed. Try again later."
@@ -252,7 +279,7 @@ final class WaypointUpdates: ObservableObject {
             available = latest.version
             package = file
             showBanner = (force && !background) || UserDefaults.standard.string(forKey: "waypoint.later") != latest.version
-            note = "Version " + latest.version + " downloaded and checked. Sign to finish."
+            note = "Version " + latest.version + " verified. This native update requires separate signing and installation."
             if background { await announce(latest.version) }
         } catch {
             note = "Couldn’t prepare the update. Check your connection and retry."
@@ -307,3 +334,58 @@ struct WaypointUpdateIntent: AppIntent {
     }
 }
 #endif
+
+struct WaypointUpdateScreen: View {
+    @EnvironmentObject private var updates: WaypointUpdates
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var busy = true
+    @State private var spin = false
+    @State private var stage = ""
+    @State private var attempt = 0
+    private var version: String {
+        Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "—"
+    }
+    var body: some View {
+        ZStack {
+            RadialGradient(colors: [Color(red: 0.025, green: 0.19, blue: 0.24), .black],
+                           center: .center, startRadius: 0, endRadius: 490).ignoresSafeArea()
+            VStack(spacing: 22) {
+                Spacer()
+                ZStack {
+                    Circle().stroke(.white.opacity(0.09), lineWidth: 6)
+                    Circle().trim(from: 0.02, to: busy ? 0.95 : 1)
+                        .stroke(AngularGradient(colors: [.cyan.opacity(0.12), .blue, .mint, .cyan], center: .center),
+                                style: StrokeStyle(lineWidth: 6, lineCap: .round))
+                        .shadow(color: .cyan.opacity(0.4), radius: 12)
+                        .rotationEffect(.degrees(spin && busy && !reduceMotion ? 360 : 0))
+                        .animation(busy && !reduceMotion ? .linear(duration: 1.35).repeatForever(autoreverses: false) : nil, value: spin)
+                    Image(systemName: "location.north.fill").font(.system(size: 44)).foregroundStyle(.cyan)
+                }
+                .frame(width: 142, height: 142).accessibilityHidden(true)
+                Text(busy ? "Updating" : "Waypoint").font(.largeTitle.bold())
+                Text(stage.isEmpty ? updates.note : stage).foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center).padding(.horizontal)
+                Spacer()
+                if !busy {
+                    Text(updates.catalogNote).font(.callout).multilineTextAlignment(.center)
+                    Text("Installed " + version + "  ·  Live revision " + String(updates.catalog.revision))
+                        .font(.footnote.monospacedDigit()).foregroundStyle(.secondary)
+                    Button("Done") { dismiss() }.buttonStyle(.borderedProminent).foregroundStyle(.black)
+                    Button("Check again") { busy = true; attempt += 1 }
+                        .disabled(updates.checking || updates.refreshingCatalog)
+                }
+            }.padding(24).tint(.cyan).controlSize(.large)
+        }
+        .preferredColorScheme(.dark)
+        .interactiveDismissDisabled()
+        .task(id: attempt) {
+            stage = "Checking routes, speeds and timers…"
+            spin = true
+            defer { busy = false; spin = false }
+            await updates.refreshCatalog()
+            stage = ""
+            await updates.check(force: true)
+        }
+    }
+}

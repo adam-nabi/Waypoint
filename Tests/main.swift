@@ -60,6 +60,8 @@ print("Direct route checks passed")
 
 let catalogBytes = try Data(contentsOf: URL(fileURLWithPath: "live.json"))
 let catalog = LiveCatalog.decode(catalogBytes, after: 0)!
+precondition(LiveCatalog.decode(try! JSONEncoder().encode(LiveCatalog.bundled), after: -1)?.revision == 0)
+precondition(LiveCatalog.decode(try! JSONEncoder().encode(catalog), after: -1)?.revision == catalog.revision)
 precondition(LiveCatalog.decode(catalogBytes, after: catalog.revision) == nil)
 precondition(LiveCatalog.decode(catalogBytes, after: catalog.revision + 1) == nil)
 precondition(LiveCatalog.decode(Data(repeating: 0, count: 65537), after: 0) == nil)

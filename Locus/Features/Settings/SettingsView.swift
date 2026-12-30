@@ -282,13 +282,14 @@ struct PlacesView: View {
 }
 
 private struct UpdateControls: View {
+    @State private var reviewUpdate = false
     @EnvironmentObject private var session: SpoofSession
     @EnvironmentObject private var updates: WaypointUpdates
     @AppStorage("waypoint.updateChecks") private var automatic = true
 
     var body: some View {
         Section {
-            Toggle("Automatic updates", isOn: $automatic)
+            Toggle("Automatic downloads", isOn: $automatic)
                 .onChange(of: automatic) { _, enabled in
                     updates.scheduleRefresh()
                     if enabled { Task { await updates.check(force: true) } }
@@ -299,13 +300,17 @@ private struct UpdateControls: View {
             if !updates.catalogNote.isEmpty { Text(updates.catalogNote).font(.footnote) }
             Text(updates.note).font(.footnote)
             if !updates.scheduleNote.isEmpty { Text(updates.scheduleNote).font(.footnote) }
-            Button(updates.checking || updates.refreshingCatalog ? "Checking…" : "Check now") {
-                Task {
-                    await updates.refreshCatalog()
-                    await updates.check(force: true)
-                }
-            }.disabled(updates.checking || updates.refreshingCatalog)
+            Button(updates.checking ? "Checking…" : "Software update") { reviewUpdate = true }
+                .disabled(updates.checking || updates.refreshingCatalog)
+                .fullScreenCover(isPresented: $reviewUpdate) { WaypointUpdateScreen() }
+            if updates.canRestore {
+                Button("Restore previous presets and pause downloads") {
+                    automatic = false
+                    updates.restorePrevious()
+                }.disabled(updates.refreshingCatalog || updates.checking)
+            }
             if let package = updates.package {
+                DisclosureGroup("Manual installation options") {
                 #if WAYPOINT_INTEGRATED
                 Text("Send this build to the person who signed Waypoint One. Both the app and VPN extension need signing.").font(.footnote)
                 #else
@@ -315,6 +320,7 @@ private struct UpdateControls: View {
                 Text("Stop any session first. On Wi-Fi with Loopback on, siboot fetches this version again for signing. Use the same account.").font(.footnote)
                 #endif
                 ShareLink(item: package) { Label("Save or share verified IPA", systemImage: "square.and.arrow.up") }
+            }
             }
             Link("Setup and scheduled updates", destination: WaypointUpdates.guide)
             ShareLink(item: WaypointUpdates.guide) { Label("Share Waypoint", systemImage: "person.badge.plus") }
