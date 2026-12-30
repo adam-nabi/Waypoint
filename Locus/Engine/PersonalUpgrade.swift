@@ -236,6 +236,7 @@ struct InstallationTrial: View {
     @State private var key: URL?
     @Binding var running: Bool
     @Binding var stage: String
+    @Binding var returningHome: Bool
     @AppStorage("waypoint.install.message") private var message = ""
     @AppStorage("waypoint.install.target") private var targetVersion = ""
     @AppStorage("waypoint.install.time") private var attemptTime = 0.0
@@ -314,11 +315,19 @@ struct InstallationTrial: View {
                 attemptTime = Date().timeIntervalSince1970
                 message = "Update interrupted before confirmation. Check the installed version."
                 stage = "Preparing…"
+                returningHome = false
                 running = true
                 Task { @MainActor in await perform(checking: false) }
             }
         }
         .onDisappear { if !running { password = ""; key = nil } }
+    }
+
+    @MainActor private func requestHome(_ scene: UIWindowScene?) {
+        guard let scene, scene.activationState == .foregroundActive else { return }
+        UIApplication.shared.requestSceneSessionDestruction(scene.session, options: nil) { _ in
+            // The swipe instruction is already visible if UIKit declines.
+        }
     }
 
     @MainActor private func perform(checking: Bool) async {
@@ -403,13 +412,50 @@ struct InstallationTrial: View {
             let target = version
             if !checking { message = "Transfer started. Reopen Waypoint to check the installed version." }
             let signed = payload
+            let progress = Progress(totalUnitCount: 102)
+            let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+                .first { $0.activationState == .foregroundActive && $0.windows.contains(where: { $0.isKeyWindow }) }
+            let watcher = Task { @MainActor () -> Bool in
+                guard !checking else { return false }
+                var plan = UpdateExit()
+                while !Task.isCancelled {
+                    let units = progress.completedUnitCount
+                    switch plan.step(units: units, now: ProcessInfo.processInfo.systemUptime) {
+                    case .wait:
+                        returningHome = false
+                        if units >= 2 { stage = "Installing with iOS · " + String(units - 2) + "%" }
+                        else if units == 1 { stage = "Waiting for the iOS installer…" }
+                    case .explain:
+                        returningHome = true
+                        stage = "Swipe up to go Home. iOS hasn’t confirmed the update. Reopen Waypoint to check the version."
+                    case .dismiss:
+                        returningHome = true
+                        stage = "Swipe up to go Home if Waypoint stays open. Reopen it to check the version."
+                        message = "iOS reported progress. Reopen Waypoint to check the installed version."
+                        UIApplication.shared.isIdleTimerDisabled = priorTimer
+                        requestHome(scene)
+                        return true
+                    }
+                    try? await Task.sleep(nanoseconds: 500_000_000)
+                }
+                return false
+            }
+            defer { watcher.cancel() }
             try await Task.detached {
-                try LocationEngine.upgradeWaypoint(pairingPath: path, payload: signed) {
+                try LocationEngine.upgradeWaypoint(pairingPath: path, payload: signed, progress: progress) {
                     UserDefaults.standard.set(target, forKey: "waypoint.pendingUpgrade")
                 }
             }.value
+            watcher.cancel()
+            let alreadyRequested = await watcher.value
             connected = true
-            result = checking ? "The installer and file service both responded. This test did not sign or install an update." : "iOS accepted the request. Reopen Waypoint to confirm the version."
+            if checking {
+                result = "The installer and file service both responded. This test did not sign or install an update."
+            } else {
+                result = "iOS confirmed the update request. Swipe up to go Home if Waypoint stays open, then reopen it to check the version."
+                message = result
+                if !alreadyRequested { requestHome(scene) }
+            }
         } catch let error as UpgradeIssue { result = error.message }
         catch { result = checking ? "The local connection could not finish. Check Wi-Fi and VPN access, then retry." : "Couldn’t finish " + stage.lowercased() + " No automatic retry." }
     }

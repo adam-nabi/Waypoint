@@ -340,8 +340,10 @@ struct WaypointUpdateIntent: AppIntent {
 
 struct WaypointUpdateScreen: View {
     @Binding var externalStage: String
+    private let leaving: Bool
     private let controlled: Bool
-    init(externalStage: Binding<String>? = nil) {
+    init(externalStage: Binding<String>? = nil, leaving: Bool = false) {
+        self.leaving = leaving
         _externalStage = externalStage ?? .constant("")
         controlled = externalStage != nil
     }
@@ -362,18 +364,22 @@ struct WaypointUpdateScreen: View {
                            center: .center, startRadius: 0, endRadius: 490).ignoresSafeArea()
             VStack(spacing: 22) {
                 Spacer()
-                ZStack {
-                    Circle().stroke(.white.opacity(0.09), lineWidth: 6)
-                    Circle().trim(from: 0.02, to: busy ? 0.95 : 1)
-                        .stroke(AngularGradient(colors: [.cyan.opacity(0.12), .blue, .mint, .cyan], center: .center),
-                                style: StrokeStyle(lineWidth: 6, lineCap: .round))
-                        .shadow(color: .cyan.opacity(0.4), radius: 12)
-                        .rotationEffect(.degrees(spin && busy && !reduceMotion ? 360 : 0))
-                        .animation(busy && !reduceMotion ? .linear(duration: 1.35).repeatForever(autoreverses: false) : nil, value: spin)
-                    Image(systemName: "location.north.fill").font(.system(size: 44)).foregroundStyle(.cyan)
+                if leaving {
+                    Image(systemName: "arrow.up.circle").font(.system(size: 78)).foregroundStyle(.cyan)
+                } else {
+                    ZStack {
+                        Circle().stroke(.white.opacity(0.09), lineWidth: 6)
+                        Circle().trim(from: 0.02, to: busy ? 0.95 : 1)
+                            .stroke(AngularGradient(colors: [.cyan.opacity(0.12), .blue, .mint, .cyan], center: .center),
+                                    style: StrokeStyle(lineWidth: 6, lineCap: .round))
+                            .shadow(color: .cyan.opacity(0.4), radius: 12)
+                            .rotationEffect(.degrees(spin && busy && !reduceMotion ? 360 : 0))
+                            .animation(busy && !reduceMotion ? .linear(duration: 1.35).repeatForever(autoreverses: false) : nil, value: spin)
+                        Image(systemName: "location.north.fill").font(.system(size: 44)).foregroundStyle(.cyan)
+                    }
+                    .frame(width: 142, height: 142).accessibilityHidden(true)
                 }
-                .frame(width: 142, height: 142).accessibilityHidden(true)
-                Text(busy ? "Updating" : (updates.available.map { "Available " + $0 } ?? "Waypoint")).font(.largeTitle.bold())
+                Text(leaving ? "Return Home" : busy ? "Updating" : (updates.available.map { "Available " + $0 } ?? "Waypoint")).font(.largeTitle.bold())
                 if !busy {
                     Text("Installed " + version).font(.headline).foregroundStyle(.cyan)
                 }

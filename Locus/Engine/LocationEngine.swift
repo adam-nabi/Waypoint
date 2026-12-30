@@ -225,7 +225,7 @@ enum LocationEngine {
 #if WAYPOINT_INTEGRATED || WAYPOINT_PERSONAL
 extension LocationEngine {
     // Runs on the existing device queue. A nil payload only probes both services.
-    static func upgradeWaypoint(pairingPath: String, payload: Data?, beforeHandoff: () throws -> Void) throws {
+    static func upgradeWaypoint(pairingPath: String, payload: Data?, progress: Progress, beforeHandoff: () throws -> Void) throws {
         try queue.sync {
             guard locationSimulation == nil else { throw UpgradeIssue("Stop location simulation before testing.") }
             idevice_set_global_timeout(20)
@@ -293,7 +293,16 @@ extension LocationEngine {
             try check(closeError, "Transfer did not finish")
             try Task.checkCancellation()
             try beforeHandoff()
-            try check(installation_proxy_upgrade(proxy, path, nil), "iOS did not confirm the upgrade")
+            progress.completedUnitCount = 1
+            // The synchronous proxy invokes this callback only during this call.
+            let error = withExtendedLifetime(progress) {
+                installation_proxy_upgrade_with_callback(proxy, path, nil, { value, context in
+                    guard let context else { return }
+                    let signal = Unmanaged<Progress>.fromOpaque(context).takeUnretainedValue()
+                    signal.completedUnitCount = 2 + Int64(min(value, 100))
+                }, Unmanaged.passUnretained(progress).toOpaque())
+            }
+            try check(error, "iOS did not confirm the upgrade")
         }
     }
 }

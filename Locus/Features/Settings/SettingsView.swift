@@ -301,6 +301,7 @@ struct UpdateOptions: View {
     @EnvironmentObject private var updates: WaypointUpdates
     @AppStorage("waypoint.updateChecks") private var automatic = true
 
+    @State private var returningHome = false
     @State private var running = false
     @State private var stage = "Preparing…"
 
@@ -309,7 +310,7 @@ struct UpdateOptions: View {
             Form {
                 #if WAYPOINT_INTEGRATED || WAYPOINT_PERSONAL
                 LastInstallResult()
-                Section { InstallationTrial(running: $running, stage: $stage) }
+                Section { InstallationTrial(running: $running, stage: $stage, returningHome: $returningHome) }
                 #endif
                 if let package = updates.package {
                     Section {
@@ -343,7 +344,7 @@ struct UpdateOptions: View {
         }
         .disabled(running)
         .overlay {
-            if running { WaypointUpdateScreen(externalStage: $stage) }
+            if running { WaypointUpdateScreen(externalStage: $stage, leaving: returningHome) }
         }
         .interactiveDismissDisabled(updates.installing || running)
     }

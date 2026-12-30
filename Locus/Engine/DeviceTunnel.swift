@@ -42,3 +42,25 @@ enum UpdateLoopback: Equatable {
         return .checkExisting
     }
 }
+
+// An installer progress callback proves iOS received the request. A completed
+// file transfer alone does not. Neither proves the new build is running.
+struct UpdateExit {
+    enum Action { case wait, explain, dismiss }
+    private(set) var requested = false
+    private var last: Int64 = 0
+    private var changedAt: TimeInterval = 0
+
+    mutating func step(units: Int64, now: TimeInterval, completed: Bool = false) -> Action {
+        guard !requested else { return .wait }
+        if units != last {
+            last = units
+            changedAt = now
+        }
+        if completed || (units >= 2 && now - changedAt >= 15) {
+            requested = true
+            return .dismiss
+        }
+        return units == 1 && now - changedAt >= 30 ? .explain : .wait
+    }
+}
