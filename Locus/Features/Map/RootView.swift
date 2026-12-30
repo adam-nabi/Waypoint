@@ -21,7 +21,7 @@ struct RootView: View {
             VStack(spacing: 6) {
                 if UpdateReceipt.confirmed(pending: pendingUpgrade,
                     installed: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String) {
-                    Label("Waypoint " + pendingUpgrade + " installed", systemImage: "checkmark.circle.fill")
+                    Label("Updated to Waypoint " + pendingUpgrade, systemImage: "checkmark.circle.fill")
                         .font(.subheadline.bold()).padding().background(.regularMaterial, in: Capsule())
                         .task(id: pendingUpgrade) {
                             let shown = pendingUpgrade
