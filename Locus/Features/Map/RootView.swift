@@ -6,6 +6,7 @@ struct RootView: View {
     @EnvironmentObject private var updates: WaypointUpdates
     @EnvironmentObject private var session: SpoofSession
     @EnvironmentObject private var pairing: PairingStore
+    @AppStorage("waypoint.pendingUpgrade") private var pendingUpgrade = ""
     @State private var link = ""
     @State private var showSettings = false
     @State private var reviewUpdate = false
@@ -18,6 +19,17 @@ struct RootView: View {
             MapHomeView()
 
             VStack(spacing: 6) {
+                if UpdateReceipt.confirmed(pending: pendingUpgrade,
+                    installed: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String) {
+                    Label("Waypoint " + pendingUpgrade + " installed", systemImage: "checkmark.circle.fill")
+                        .font(.subheadline.bold()).padding().background(.regularMaterial, in: Capsule())
+                        .task(id: pendingUpgrade) {
+                            let shown = pendingUpgrade
+                            do { try await Task.sleep(nanoseconds: 8_000_000_000) }
+                            catch { return }
+                            if pendingUpgrade == shown { pendingUpgrade = "" }
+                        }
+                }
                 if updates.showBanner, let version = updates.available, session.status == .idle, !session.isBusy {
                     if !UserDefaults.standard.bool(forKey: "waypoint.identity.saved") ||
                         UserDefaults.standard.string(forKey: "waypoint.install.target") == version {

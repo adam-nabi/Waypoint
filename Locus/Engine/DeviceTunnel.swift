@@ -83,3 +83,9 @@ enum UpgradeReadiness {
         return active ? .proceed : .wait
     }
 }
+
+enum UpdateReceipt {
+    static func confirmed(pending: String, installed: String?) -> Bool {
+        !pending.isEmpty && pending == installed
+    }
+}

@@ -117,3 +117,9 @@ precondition(UpgradeReadiness.decide(active: false, background: true, elapsed: 1
 precondition(UpgradeReadiness.decide(active: false, background: false, elapsed: 15) == .timedOut)
 precondition(UpgradeReadiness.decide(active: true, background: false, elapsed: 16) == .timedOut)
 print("Foreground recovery checks passed")
+
+precondition(UpdateReceipt.confirmed(pending: "1.0.29", installed: "1.0.29"))
+precondition(!UpdateReceipt.confirmed(pending: "1.0.29", installed: "1.0.28"))
+precondition(!UpdateReceipt.confirmed(pending: "", installed: ""))
+precondition(!UpdateReceipt.confirmed(pending: "1.0.29", installed: nil))
+print("Installed version confirmation checks passed")
