@@ -1,10 +1,10 @@
 # Waypoint One • private update trial
 
-This experimental branch never publishes releases. The stable app and its update feed remain on main. Only the integrated package contains the trial. The build artifact is unsigned and cannot install itself from scratch.
+This unsigned test build uses the same app ID as the regular version. It can replace it. No automatic rollback is available. The stable app and its update feed remain on main. Only the integrated package contains the trial. The build artifact is unsigned and cannot install itself from scratch.
 
 ## Requirements
 
-- An existing installation of this trial, signed by your own developer team with valid matching profiles for app.waypoint.gpsstudio and app.waypoint.gpsstudio.tunnel. Both need packet-tunnel permission.
+- For initial installation, the trial must be signed by your own developer team with valid matching profiles for app.waypoint.gpsstudio and app.waypoint.gpsstudio.tunnel. Both need packet-tunnel permission.
 - A local pairing record, Wi-Fi and working integrated VPN. The prototype uses stock idevice discovery in this build. First-time pairing may behave differently. Keep your existing pairing.
 - For installation only, an existing password-protected RSA developer identity in a local PKCS#12 file that matches both profiles. Never share it, send it through chat, or commit it. An identity in another app's keychain is not available to Waypoint. The prototype never requests Apple account credentials. Review this experimental code and its dependencies before entrusting them with a dedicated test key.
 
