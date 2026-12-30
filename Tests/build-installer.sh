@@ -9,7 +9,7 @@ curl -fsSL --retry 3 "https://codeload.github.com/jkcoxson/idevice/zip/$rev" -o 
 unzip -q "$work/src.zip" -d "$work"
 (
   cd "$work/idevice-$rev"
-  CARGO_PROFILE_RELEASE_LTO=false CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16 \
+  CARGO_PROFILE_RELEASE_OPT_LEVEL=1 CARGO_PROFILE_RELEASE_LTO=false CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16 \
     cargo build --locked --release --target "$target" -p idevice-ffi --no-default-features \
       --features ring,afc,installation_proxy,tunnel_tcp_stack,location_simulation,dvt,tcp,pair,usbmuxd,xpc
 )

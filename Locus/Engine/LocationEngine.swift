@@ -221,3 +221,68 @@ enum LocationEngine {
         return ok
     }
 }
+
+#if WAYPOINT_INTEGRATED
+extension LocationEngine {
+    // Runs on the existing device queue. A nil payload only probes both services.
+    static func upgradeWaypoint(pairingPath: String, payload: Data?, beforeHandoff: () throws -> Void) throws {
+        try queue.sync {
+            guard locationSimulation == nil else { throw UpgradeIssue("Stop location simulation before testing.") }
+            idevice_set_global_timeout(20)
+            defer { cleanup(); releaseHelper(); idevice_set_global_timeout(5) }
+            func check(_ error: UnsafeMutablePointer<IdeviceFfiError>?, _ stage: String) throws {
+                if let error {
+                    defer { idevice_error_free(error) }
+                    throw UpgradeIssue("\(stage) (\(error.pointee.code)/\(error.pointee.sub_code)).")
+                }
+            }
+            guard LocalDevVPN.isConnected else { throw UpgradeIssue("Local tunnel is offline.") }
+            if LocalDevVPN.usesLoopback && !helperRunning {
+                guard start_emotional_damage("127.0.0.1:51820") == 0 else { throw UpgradeIssue("Loopback is busy.") }
+                helperRunning = true
+            }
+            var address = sockaddr_in()
+            address.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
+            address.sin_family = sa_family_t(AF_INET)
+            address.sin_port = in_port_t(49152).bigEndian
+            guard inet_pton(AF_INET, TunnelConfig.defaultIP, &address.sin_addr) == 1 else { throw UpgradeIssue("Invalid local address.") }
+            var pair: OpaquePointer?
+            try check(rp_pairing_file_read(pairingPath, &pair), "Cannot read pairing")
+            defer { rp_pairing_file_free(pair) }
+            try check(withUnsafePointer(to: &address) { pointer in
+                pointer.withMemoryRebound(to: sockaddr.self, capacity: 1) {
+                    tunnel_create_rppairing($0, socklen_t(MemoryLayout<sockaddr_in>.stride),
+                        "Waypoint", pair, nil, nil, &adapter, &handshake)
+                }
+            }, "Cannot open paired tunnel")
+            var proxy: OpaquePointer?
+            try check(installation_proxy_connect_rsd(adapter, handshake, &proxy), "Installation service unavailable")
+            defer { installation_proxy_client_free(proxy) }
+            var afc: OpaquePointer?
+            try check(afc_client_connect_rsd(adapter, handshake, &afc), "Transfer service unavailable")
+            defer { afc_client_free(afc) }
+            guard let payload else { return }
+            let path = "PublicStaging/Waypoint-One.ipa"
+            // Existing PublicStaging also returns an error on some releases.
+            if let err = afc_make_directory(afc, "PublicStaging") { idevice_error_free(err) }
+            var file: OpaquePointer?
+            try check(afc_file_open(afc, path, AfcWrOnly, &file), "Cannot stage update")
+            defer {
+                if let error = afc_remove_path(afc, path) { idevice_error_free(error) }
+            }
+            let writeError = payload.withUnsafeBytes { bytes in
+                afc_file_write(file, bytes.bindMemory(to: UInt8.self).baseAddress, bytes.count)
+            }
+            let closeError = afc_file_close(file)
+            if let writeError {
+                if let closeError { idevice_error_free(closeError) }
+                try check(writeError, "Transfer failed")
+            }
+            try check(closeError, "Transfer did not finish")
+            try Task.checkCancellation()
+            try beforeHandoff()
+            try check(installation_proxy_upgrade(proxy, path, nil), "iOS did not confirm the upgrade")
+        }
+    }
+}
+#endif

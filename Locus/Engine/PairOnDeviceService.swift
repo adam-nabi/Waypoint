@@ -194,7 +194,12 @@ final class PairOnDeviceService: ObservableObject {
 
         let err: UnsafeMutablePointer<IdeviceFfiError>? = name.withCString { namePtr in
             model.withCString { modelPtr in
-                pairable_host_accept(
+                #if WAYPOINT_INTEGRATED
+                // Stock idevice handles advertisement internally.
+                return pairable_host_accept(namePtr, modelPtr, 0, pinDisplayTrampoline,
+                    Unmanaged.passUnretained(box).toOpaque(), nil, &altIRK, nil, &outFile)
+                #else
+                return pairable_host_accept(
                     namePtr,
                     modelPtr,
                     0,
@@ -207,6 +212,7 @@ final class PairOnDeviceService: ObservableObject {
                     &altIRK,
                     &outFile
                 )
+                #endif
             }
         }
 

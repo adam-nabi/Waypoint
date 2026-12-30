@@ -303,6 +303,9 @@ private struct UpdateControls: View {
             Button(updates.checking ? "Checking…" : "Software update") { reviewUpdate = true }
                 .disabled(updates.checking || updates.refreshingCatalog)
                 .fullScreenCover(isPresented: $reviewUpdate) { WaypointUpdateScreen() }
+            #if WAYPOINT_INTEGRATED
+            InstallationTrial()
+            #endif
             if updates.canRestore {
                 Button("Restore previous presets and pause downloads") {
                     automatic = false

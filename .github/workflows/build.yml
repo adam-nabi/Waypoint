@@ -8,14 +8,13 @@ permissions:
 jobs:
   ios:
     runs-on: macos-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
       - run: |
           set -eu
           xcodebuild -version
           bash fetch-library.sh
-          bash Tests/build-installer.sh
           bash Tests/check.sh
           xcodebuild -project Locus.xcodeproj -scheme Locus -configuration Release -destination 'generic/platform=iOS' -derivedDataPath build CODE_SIGNING_ALLOWED=NO build
           mkdir Payload
@@ -24,6 +23,23 @@ jobs:
           plutil -lint Payload/Locus.app/Info.plist
           zip -qry Waypoint.ipa Payload
           unzip -tq Waypoint.ipa
+      - uses: actions/cache/restore@v4
+        id: paired
+        with:
+          path: |
+            Vendor/idevice/libidevice_ffi.a
+            Vendor/idevice/idevice.h
+          key: paired-${{ runner.arch }}-${{ hashFiles('Tests/build-installer.sh') }}
+      - name: Build paired installer
+        if: steps.paired.outputs.cache-hit != 'true'
+        run: bash Tests/build-installer.sh
+      - uses: actions/cache/save@v4
+        if: steps.paired.outputs.cache-hit != 'true'
+        with:
+          path: |
+            Vendor/idevice/libidevice_ffi.a
+            Vendor/idevice/idevice.h
+          key: paired-${{ runner.arch }}-${{ hashFiles('Tests/build-installer.sh') }}
       - name: Build integrated edition for Network Extension signing
         run: |
           set -eu
@@ -43,7 +59,7 @@ jobs:
             WaypointOne.ipa
   publish:
     needs: ios
-    if: github.ref == 'refs/heads/main' && github.repository == 'adam-nabi/Waypoint'
+    if: ${{ false }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
