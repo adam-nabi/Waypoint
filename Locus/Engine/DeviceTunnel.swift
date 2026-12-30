@@ -22,3 +22,23 @@ enum TunnelConfig {
         UserDefaults.standard.set(value, forKey: defaultsKey)
     }
 }
+
+// A bind failure does not establish whether another responder is usable.
+// Only the paired tunnel handshake can establish that.
+enum UpdateLoopback: Equatable {
+    case started
+    case checkExisting
+    case failed(Int32)
+
+    static func acquire(start: () -> Int32, pause: (TimeInterval) -> Void) -> UpdateLoopback {
+        for delay in [0.0, 0.2, 0.5, 1.0] {
+            if delay > 0 { pause(delay) }
+            switch start() {
+            case 0: return .started
+            case -4: continue
+            case let code: return .failed(code)
+            }
+        }
+        return .checkExisting
+    }
+}

@@ -237,9 +237,18 @@ extension LocationEngine {
                 }
             }
             guard LocalDevVPN.isConnected else { throw UpgradeIssue("Local tunnel is offline.") }
+            var testingExisting = false
             if LocalDevVPN.usesLoopback && !helperRunning {
-                guard start_emotional_damage("127.0.0.1:51820") == 0 else { throw UpgradeIssue("Loopback is busy.") }
-                helperRunning = true
+                switch UpdateLoopback.acquire(start: { start_emotional_damage("127.0.0.1:51820") },
+                                               pause: { Thread.sleep(forTimeInterval: $0) }) {
+                case .started: helperRunning = true
+                case .checkExisting:
+                    // Never stop a responder we did not start. Still require our normal paired session.
+                    testingExisting = true
+                    idevice_set_global_timeout(6)
+                case .failed(let code):
+                    throw UpgradeIssue(LocationEngineError.helper(code).localizedDescription)
+                }
             }
             var address = sockaddr_in()
             address.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
@@ -254,7 +263,10 @@ extension LocationEngine {
                     tunnel_create_rppairing($0, socklen_t(MemoryLayout<sockaddr_in>.stride),
                         "Waypoint", pair, nil, nil, &adapter, &handshake)
                 }
-            }, "Cannot open paired tunnel")
+            }, testingExisting
+                ? "Loopback port unavailable (-4) and pairing failed. Close a-Shell mini, SideInstaller and SideStore. Leave WireGuard Loopback on and retry on Wi-Fi"
+                : "Cannot open paired tunnel")
+            if testingExisting { idevice_set_global_timeout(20) }
             var proxy: OpaquePointer?
             try check(installation_proxy_connect_rsd(adapter, handshake, &proxy), "Installation service unavailable")
             defer { installation_proxy_client_free(proxy) }

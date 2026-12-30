@@ -4,7 +4,7 @@ cd "$(dirname "$0")/.."
 temp=$(mktemp -d)
 trap 'rm -rf "$temp"' EXIT
 swiftc -frontend -parse $(find Locus -name '*.swift')
-swiftc Locus/Engine/Itinerary.swift Tests/main.swift -o "$temp/trips"
+swiftc Locus/Engine/Itinerary.swift Locus/Engine/DeviceTunnel.swift Tests/main.swift -o "$temp/trips"
 "$temp/trips"
 sed '/^import /d; /    private func beginBackground()/,$d' Locus/Engine/SpoofSession.swift > "$temp/body"
 echo 'import Foundation' > "$temp/Session.swift"

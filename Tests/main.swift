@@ -73,3 +73,16 @@ for route in catalog.routes {
     precondition(path.first?.lat == route.points.first?.lat && path.last?.lon == route.points.last?.lon)
 }
 print("Live catalog checks passed")
+
+func loopbackTest(_ sequence: [Int32], _ expected: UpdateLoopback, _ sleeps: Int) {
+    var results = sequence
+    var delays = [TimeInterval]()
+    let outcome = UpdateLoopback.acquire(start: { results.removeFirst() }, pause: { delays.append($0) })
+    precondition(results.isEmpty && outcome == expected && delays.count == sleeps)
+}
+loopbackTest([0], .started, 0)
+loopbackTest([-4, -4, 0], .started, 2)
+loopbackTest([-4, -4, -4, -4], .checkExisting, 3)
+loopbackTest([-4, -5], .failed(-5), 1)
+loopbackTest([-2], .failed(-2), 0)
+print("Update loopback checks passed")
