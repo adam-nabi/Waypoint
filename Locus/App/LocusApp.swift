@@ -199,7 +199,7 @@ final class WaypointUpdates: ObservableObject {
             UserDefaults.standard.set(date, forKey: "waypoint.nextRefresh")
             scheduleNote = ""
         } catch {
-            scheduleNote = "Background checks unavailable. Check Background App Refresh in iPhone Settings. Waypoint also checks when opened."
+            scheduleNote = "Background checks are unavailable. You can still check for updates and test the connection here."
         }
     }
 

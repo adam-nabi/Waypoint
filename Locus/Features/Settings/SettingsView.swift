@@ -330,8 +330,9 @@ struct UpdateOptions: View {
             }
             .navigationTitle("Update options")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { Button("Done") { dismiss() } }
+            .toolbar { Button("Done") { dismiss() }.disabled(updates.installing) }
         }
+        .interactiveDismissDisabled(updates.installing)
     }
 }
 

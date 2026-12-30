@@ -124,7 +124,12 @@ struct InstallationTrial: View {
     @EnvironmentObject private var updates: WaypointUpdates
     @EnvironmentObject private var session: SpoofSession
     @EnvironmentObject private var pairing: PairingStore
-    @State private var checking = false
+    @State private var testing = false
+    @State private var showResult = false
+    @AppStorage("waypoint.probe.result") private var testResult = ""
+    @AppStorage("waypoint.probe.time") private var testTime = 0.0
+    @AppStorage("waypoint.probe.passed") private var passed = false
+    private var testTitle: String { passed ? "Connection successful" : "Connection failed" }
     @State private var picking = false
     @State private var confirming = false
     @State private var password = ""
@@ -143,11 +148,25 @@ struct InstallationTrial: View {
                 Button("Dismiss result") { pending = "" }
             }
             Button("Test connection only") {
-                checking = true
-                running = true
-            }.disabled(session.status != .idle || session.isBusy)
-            Text("Stop simulation before testing. The test checks the paired installer and file service without changing the app.").font(.footnote)
-            if let release = updates.release, updates.package != nil {
+                guard !testing, !updates.installing else { return }
+                testing = true
+                stage = "Checking connection…"
+                Task { @MainActor in await perform(checking: true) }
+            }.disabled(session.status != .idle || session.isBusy || testing || updates.installing)
+            if testing {
+                ProgressView(stage)
+            } else if !testResult.isEmpty {
+                VStack(alignment: .leading, spacing: 6) {
+                    Label(testTitle, systemImage: passed ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
+                        .font(.headline).foregroundStyle(passed ? Color.green : Color.orange)
+                    Text(testResult).font(.callout)
+                    Text(Date(timeIntervalSince1970: testTime).formatted(date: .abbreviated, time: .standard))
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+            } else {
+                Text("Stop simulation first. This checks the installer and file service without installing anything.").font(.footnote)
+            }
+            if !testing, let release = updates.release, updates.package != nil {
                 Text("Waypoint " + release.version + " · SHA-256").font(.caption)
                 Text(release.sha256).font(.caption2.monospaced()).textSelection(.enabled)
                 Text("Only use a dedicated development identity matching the installed profile. Waypoint handles the private key locally. Never send it to anyone. This does not extend profile expiration.").font(.footnote)
@@ -160,24 +179,29 @@ struct InstallationTrial: View {
             }
             if !message.isEmpty { Text(message).font(.footnote) }
         }
+        .alert(testTitle, isPresented: $showResult) {
+            Button("OK", role: .cancel) {}
+        } message: { Text(testResult) }
         .fileImporter(isPresented: $picking, allowedContentTypes: [UTType(filenameExtension: "p12") ?? .data]) {
             key = try? $0.get()
             password = ""
         }
         .confirmationDialog("Stop location simulation and install this version? iOS may close Waypoint. Reopen it to check the result.", isPresented: $confirming, titleVisibility: .visible) {
             Button("Stop and update") {
-                checking = false
+                guard !testing, !updates.installing else { return }
                 running = true
             }
         }
         .fullScreenCover(isPresented: $running) {
             WaypointUpdateScreen(externalStage: $stage)
-                .task { await perform() }
+                .task { await perform(checking: false) }
         }
         .onDisappear { if !running { password = ""; key = nil } }
     }
 
-    @MainActor private func perform() async {
+    @MainActor private func perform(checking: Bool) async {
+        var connected = false
+        var result = ""
         let vpn = SessionVPN.shared
         var ownsVPN = false
         let priorTimer = UIApplication.shared.isIdleTimerDisabled
@@ -185,13 +209,23 @@ struct InstallationTrial: View {
         defer {
             if ownsVPN { vpn.disconnect() }
             UIApplication.shared.isIdleTimerDisabled = priorTimer
-            key = nil
-            password = ""
-            running = false
             updates.installing = false
+            if checking {
+                passed = connected
+                testResult = result
+                testTime = Date().timeIntervalSince1970
+                testing = false
+                showResult = true
+            } else {
+                key = nil
+                password = ""
+                running = false
+                message = result
+            }
         }
         do {
-            guard pairing.hasPairingFile, !session.isBusy, !updates.checking else { throw UpgradeIssue("Check pairing and wait for other operations to finish.") }
+            guard pairing.hasPairingFile else { throw UpgradeIssue("Waypoint has no pairing file. Pair this iPhone in Settings and try again.") }
+            guard !session.isBusy, !updates.checking else { throw UpgradeIssue("Wait for the current operation to finish and try again.") }
             updates.installing = true
             let path = pairing.pairingPath
             var payload: Data?
@@ -234,9 +268,10 @@ struct InstallationTrial: View {
                     UserDefaults.standard.set(target, forKey: "waypoint.pendingUpgrade")
                 }
             }.value
-            message = checking ? "Both services connected. Signing and replacement remain untested." : "iOS accepted the request. Reopen Waypoint to confirm the version."
-        } catch let error as UpgradeIssue { message = error.message }
-        catch { message = "Couldn’t finish " + stage.lowercased() + " No automatic retry." }
+            connected = true
+            result = checking ? "The installer and file service both responded. This test did not sign or install an update." : "iOS accepted the request. Reopen Waypoint to confirm the version."
+        } catch let error as UpgradeIssue { result = error.message }
+        catch { result = checking ? "The local connection could not finish. Check Wi-Fi and VPN access, then retry." : "Couldn’t finish " + stage.lowercased() + " No automatic retry." }
     }
 }
 #endif
