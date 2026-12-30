@@ -300,11 +300,15 @@ struct UpdateOptions: View {
     @EnvironmentObject private var updates: WaypointUpdates
     @AppStorage("waypoint.updateChecks") private var automatic = true
 
+    @State private var running = false
+    @State private var stage = "Preparing…"
+
     var body: some View {
         NavigationStack {
             Form {
                 #if WAYPOINT_INTEGRATED || WAYPOINT_PERSONAL
-                Section { InstallationTrial() }
+                LastInstallResult()
+                Section { InstallationTrial(running: $running, stage: $stage) }
                 #endif
                 if let package = updates.package {
                     Section {
@@ -332,7 +336,11 @@ struct UpdateOptions: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { Button("Done") { dismiss() }.disabled(updates.installing) }
         }
-        .interactiveDismissDisabled(updates.installing)
+        .disabled(running)
+        .overlay {
+            if running { WaypointUpdateScreen(externalStage: $stage) }
+        }
+        .interactiveDismissDisabled(updates.installing || running)
     }
 }
 

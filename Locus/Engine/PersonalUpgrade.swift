@@ -57,7 +57,11 @@ enum PersonalUpgrade {
         guard !fm.fileExists(atPath: app.appendingPathComponent("PlugIns").path) else { throw UpgradeIssue("Wrong build for this installation.") }
         let parts = [""]
         #endif
-        let (certificate, identity) = try signingIdentity(keyFile, password)
+        let certificate: Data
+        let identity: RCodesign.Identity
+        do { (certificate, identity) = try signingIdentity(keyFile, password) }
+        catch let issue as UpgradeIssue { throw issue }
+        catch { throw UpgradeIssue("Could not read the .p12 file. Choose a local copy in Files.") }
         for part in parts {
             let old = part.isEmpty ? bundle : bundle.appendingPathComponent(part)
             let new = part.isEmpty ? app : app.appendingPathComponent(part)
@@ -79,7 +83,8 @@ enum PersonalUpgrade {
             try profile.write(to: new.appendingPathComponent("embedded.mobileprovision"))
             mapping[part] = entitlements
         }
-        try RCodesign.sign(at: app, identity: identity, options: .init(entitlements: mapping))
+        do { try RCodesign.sign(at: app, identity: identity, options: .init(entitlements: mapping)) }
+        catch { throw UpgradeIssue("The identity matched but code signing failed before transfer.") }
         let result = work.appendingPathComponent("signed.ipa")
         try fm.zipItem(at: payload, to: result, shouldKeepParent: true, compressionMethod: .deflate)
         return try Data(contentsOf: result)
@@ -120,6 +125,27 @@ enum PersonalUpgrade {
 import SwiftUI
 import UniformTypeIdentifiers
 
+struct LastInstallResult: View {
+    @AppStorage("waypoint.install.message") private var message = ""
+    @AppStorage("waypoint.install.target") private var target = ""
+    @AppStorage("waypoint.install.time") private var time = 0.0
+    @AppStorage("waypoint.pendingUpgrade") private var pending = ""
+
+    var body: some View {
+        if !message.isEmpty {
+            let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "—"
+            VStack(alignment: .leading, spacing: 5) {
+                Text("Last update attempt · " + target).font(.headline)
+                Text(version == target ? "Running Waypoint " + version : message).font(.callout)
+                Text("Installed " + version + " · " + Date(timeIntervalSince1970: time).formatted(date: .abbreviated, time: .standard))
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            .accessibilityElement(children: .combine)
+            Button("Dismiss result") { message = ""; pending = "" }
+        }
+    }
+}
+
 struct InstallationTrial: View {
     @EnvironmentObject private var updates: WaypointUpdates
     @EnvironmentObject private var session: SpoofSession
@@ -134,14 +160,16 @@ struct InstallationTrial: View {
     @State private var confirming = false
     @State private var password = ""
     @State private var key: URL?
-    @State private var running = false
-    @State private var message = ""
-    @State private var stage = "Preparing…"
+    @Binding var running: Bool
+    @Binding var stage: String
+    @AppStorage("waypoint.install.message") private var message = ""
+    @AppStorage("waypoint.install.target") private var targetVersion = ""
+    @AppStorage("waypoint.install.time") private var attemptTime = 0.0
     @AppStorage("waypoint.pendingUpgrade") private var pending = ""
 
     var body: some View {
         DisclosureGroup("On-device update · Experimental") {
-            if !pending.isEmpty {
+            if !pending.isEmpty && message.isEmpty {
                 Text(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String == pending
                      ? "Running the requested version " + pending
                      : "Version " + pending + " was requested but is not running. No automatic retry.")
@@ -157,7 +185,7 @@ struct InstallationTrial: View {
                 ProgressView(stage)
             } else if !testResult.isEmpty {
                 VStack(alignment: .leading, spacing: 6) {
-                    Label(testTitle, systemImage: passed ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
+                    Label("Connection test · " + testTitle, systemImage: passed ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
                         .font(.headline).foregroundStyle(passed ? Color.green : Color.orange)
                     Text(testResult).font(.callout)
                     Text(Date(timeIntervalSince1970: testTime).formatted(date: .abbreviated, time: .standard))
@@ -177,7 +205,7 @@ struct InstallationTrial: View {
                     Button("Clear identity") { key = nil; password = "" }
                 }
             }
-            if !message.isEmpty { Text(message).font(.footnote) }
+
         }
         .alert(testTitle, isPresented: $showResult) {
             Button("OK", role: .cancel) {}
@@ -189,12 +217,15 @@ struct InstallationTrial: View {
         .confirmationDialog("Stop location simulation and install this version? iOS may close Waypoint. Reopen it to check the result.", isPresented: $confirming, titleVisibility: .visible) {
             Button("Stop and update") {
                 guard !testing, !updates.installing else { return }
+                guard !running, let release = updates.release else { return }
+                pending = ""
+                targetVersion = release.version
+                attemptTime = Date().timeIntervalSince1970
+                message = "Update interrupted before confirmation. Check the installed version."
+                stage = "Preparing…"
                 running = true
+                Task { @MainActor in await perform(checking: false) }
             }
-        }
-        .fullScreenCover(isPresented: $running) {
-            WaypointUpdateScreen(externalStage: $stage)
-                .task { await perform(checking: false) }
         }
         .onDisappear { if !running { password = ""; key = nil } }
     }
@@ -219,8 +250,8 @@ struct InstallationTrial: View {
             } else {
                 key = nil
                 password = ""
-                running = false
                 message = result
+                running = false
             }
         }
         do {
@@ -262,6 +293,7 @@ struct InstallationTrial: View {
             guard UIApplication.shared.applicationState == .active else { throw UpgradeIssue("Return to Waypoint and try again.") }
             stage = checking ? "Checking installation services…" : "Transferring update to iOS… Reopen Waypoint if it closes."
             let target = version
+            if !checking { message = "Transfer started. Reopen Waypoint to check the installed version." }
             let signed = payload
             try await Task.detached {
                 try LocationEngine.upgradeWaypoint(pairingPath: path, payload: signed) {

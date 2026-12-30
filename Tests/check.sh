@@ -24,3 +24,9 @@ swiftc -swift-version 5 "$temp/GPX.swift" Locus/Engine/Itinerary.swift "$temp/Se
 "$temp/session"
 swiftc Standalone/LocalPacket.swift Tests/LocalPacketTests.swift -o "$temp/packet"
 "$temp/packet"
+
+# Keep the install action independent of transient modal presentation.
+trial=Locus/Engine/PersonalUpgrade.swift
+grep -Fq '@AppStorage("waypoint.install.message")' "$trial"
+grep -Fq 'Task { @MainActor in await perform(checking: false) }' "$trial"
+grep -Fq 'LastInstallResult()' Locus/Features/Settings/SettingsView.swift
