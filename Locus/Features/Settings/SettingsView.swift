@@ -283,52 +283,54 @@ struct PlacesView: View {
 
 private struct UpdateControls: View {
     @State private var reviewUpdate = false
-    @EnvironmentObject private var session: SpoofSession
+    @EnvironmentObject private var updates: WaypointUpdates
+
+    var body: some View {
+        Section("Updates") {
+            LabeledContent("Update channel", value: "Public")
+            Button("Update now") { reviewUpdate = true }
+                .disabled(updates.installing)
+                .fullScreenCover(isPresented: $reviewUpdate) { WaypointUpdateScreen() }
+        }
+    }
+}
+
+struct UpdateOptions: View {
+    @Environment(\.dismiss) private var dismiss
     @EnvironmentObject private var updates: WaypointUpdates
     @AppStorage("waypoint.updateChecks") private var automatic = true
 
     var body: some View {
-        Section {
-            Toggle("Automatic downloads", isOn: $automatic)
-                .onChange(of: automatic) { _, enabled in
-                    updates.scheduleRefresh()
-                    if enabled { Task { await updates.check(force: true) } }
-                    else { updates.showBanner = false }
-                }
-            LabeledContent("Live presets", value: updates.catalog.revision == 0 ? "Built in" : "Revision " + String(updates.catalog.revision))
-            Text("Speed and timer presets and route templates refresh while the map is open.").font(.footnote)
-            if !updates.catalogNote.isEmpty { Text(updates.catalogNote).font(.footnote) }
-            Text(updates.note).font(.footnote)
-            if !updates.scheduleNote.isEmpty { Text(updates.scheduleNote).font(.footnote) }
-            Button(updates.checking ? "Checking…" : "Software update") { reviewUpdate = true }
-                .disabled(updates.checking || updates.refreshingCatalog)
-                .fullScreenCover(isPresented: $reviewUpdate) { WaypointUpdateScreen() }
-            #if WAYPOINT_INTEGRATED || WAYPOINT_PERSONAL
-            InstallationTrial()
-            #endif
-            if updates.canRestore {
-                Button("Restore previous presets and pause downloads") {
-                    automatic = false
-                    updates.restorePrevious()
-                }.disabled(updates.refreshingCatalog || updates.checking)
-            }
-            if let package = updates.package {
-                DisclosureGroup("Manual installation options") {
-                #if WAYPOINT_INTEGRATED
-                Text("Send this build to the person who signed Waypoint One. Both the app and VPN extension need signing.").font(.footnote)
-                #else
-                Button("Update with siboot") { updates.install(session) }
-                    .disabled(session.status != .idle || session.isBusy || updates.checking)
-                Button("Copy terminal command") { updates.copyCommand() }
-                Text("Stop any session first. On Wi-Fi with Loopback on, siboot fetches this version again for signing. Use the same account.").font(.footnote)
+        NavigationStack {
+            Form {
+                #if WAYPOINT_INTEGRATED || WAYPOINT_PERSONAL
+                Section { InstallationTrial() }
                 #endif
-                ShareLink(item: package) { Label("Save or share verified IPA", systemImage: "square.and.arrow.up") }
+                if let package = updates.package {
+                    Section {
+                        ShareLink(item: package) { Label("Save verified IPA", systemImage: "square.and.arrow.up") }
+                        #if !WAYPOINT_INTEGRATED
+                        Button("Copy siboot command") { updates.copyCommand() }
+                        #endif
+                    }
+                }
+                Section {
+                    Toggle("Automatic downloads", isOn: $automatic)
+                        .onChange(of: automatic) { _, _ in updates.scheduleRefresh() }
+                    if !updates.scheduleNote.isEmpty { Text(updates.scheduleNote) }
+                    if updates.canRestore {
+                        Button("Restore previous presets and pause downloads") {
+                            automatic = false
+                            updates.restorePrevious()
+                        }.disabled(updates.refreshingCatalog || updates.checking)
+                    }
+                    if !updates.catalogNote.isEmpty { Text(updates.catalogNote) }
+                    Link("Setup guide", destination: WaypointUpdates.guide)
+                }
             }
-            }
-            Link("Setup and scheduled updates", destination: WaypointUpdates.guide)
-            ShareLink(item: WaypointUpdates.guide) { Label("Share Waypoint", systemImage: "person.badge.plus") }
-        } header: { Text("Updates") } footer: {
-            Text("Presets refresh every five minutes while open. App builds require signing. iOS schedules background checks. Downloads can use cellular data.")
+            .navigationTitle("Update options")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { Button("Done") { dismiss() } }
         }
     }
 }

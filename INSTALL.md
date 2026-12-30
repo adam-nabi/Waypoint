@@ -34,11 +34,13 @@ https://github.com/adam-nabi/Waypoint/releases/latest/download/Waypoint.ipa
 
 ## Update without removing Waypoint
 
-If you already have Waypoint installed, stay on your existing channel. Stop simulation, connect Loopback on Wi-Fi, and use Settings → Software update → Done → Manual installation options → Update with siboot. Older versions may show Check now or Update with siboot directly. Confirm the existing account and app identifier. Do not delete the app or change its ID.
+If you already have Waypoint installed, stay on your existing channel. Stop simulation, connect Loopback on Wi-Fi, and use Settings → Update now → Install with siboot. On 1.0.17 use Settings → Software update → Done → Manual installation options → Update with siboot. Older versions may show Check now or Update with siboot directly. Confirm the existing account and app identifier. Do not delete the app or change its ID.
 
 From 1.0.17 the optional [on-device trial](UPGRADE-TRIAL.md) can test the connection without signing or replacing an app. Keeping siboot for installation remains supported. Personal signing profiles still expire.
 
 ## Keep Waypoint current
+
+Starting with 1.0.18, the Updates section shows the current channel (Public) and Update now. The channel uses the existing GitHub release feed. After checking, More options includes download preferences, preset recovery and the experimental installer.
 
 From 1.0.13, **Auto-download updates** checks on launch and requests background time from iOS every six hours. Timing depends on iOS and Background App Refresh. Allow notifications for a reminder once a new release is ready. Open the app normally after a force quit.
 

@@ -174,7 +174,7 @@ final class WaypointUpdates: ObservableObject {
     @Published var package: URL?
     static let guide = URL(string: WaypointFeed.base + "/blob/main/INSTALL.md")!
     private(set) var release: WaypointFeed.Release?
-    var installing = false
+    @Published var installing = false
 
     nonisolated static let refreshID = "app.waypoint.gpsstudio.updates"
     @Published var scheduleNote = ""
@@ -282,7 +282,7 @@ final class WaypointUpdates: ObservableObject {
             available = latest.version
             package = file
             showBanner = (force && !background) || UserDefaults.standard.string(forKey: "waypoint.later") != latest.version
-            note = "Version " + latest.version + " verified. This native update requires separate signing and installation."
+            note = "Download verified. Ready to install."
             if background { await announce(latest.version) }
         } catch {
             note = "Couldn’t prepare the update. Check your connection and retry."
@@ -304,7 +304,7 @@ final class WaypointUpdates: ObservableObject {
             return
         }
         guard LocalDevVPN.isConnected else {
-            session.lastError = "Turn on WireGuard Loopback on Wi-Fi, then tap Update again."
+            note = "Turn on Loopback on Wi-Fi, then try again."
             return
         }
         UIApplication.shared.open(url) { opened in
@@ -351,7 +351,8 @@ struct WaypointUpdateScreen: View {
     @State private var busy = true
     @State private var spin = false
     @State private var stage = ""
-    @State private var attempt = 0
+    @State private var options = false
+    @EnvironmentObject private var session: SpoofSession
     private var version: String {
         Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "—"
     }
@@ -372,30 +373,50 @@ struct WaypointUpdateScreen: View {
                     Image(systemName: "location.north.fill").font(.system(size: 44)).foregroundStyle(.cyan)
                 }
                 .frame(width: 142, height: 142).accessibilityHidden(true)
-                Text(busy ? "Updating" : "Waypoint").font(.largeTitle.bold())
+                Text(busy ? "Updating" : "Waypoint " + (updates.available ?? version)).font(.largeTitle.bold())
                 Text(controlled ? externalStage : (stage.isEmpty ? updates.note : stage)).foregroundStyle(.secondary)
                     .multilineTextAlignment(.center).padding(.horizontal)
                 Spacer()
                 if !busy {
-                    Text(updates.catalogNote).font(.callout).multilineTextAlignment(.center)
-                    Text("Installed " + version + "  ·  Live revision " + String(updates.catalog.revision))
-                        .font(.footnote.monospacedDigit()).foregroundStyle(.secondary)
-                    Button("Done") { dismiss() }.buttonStyle(.borderedProminent).foregroundStyle(.black)
-                    Button("Check again") { busy = true; attempt += 1 }
-                        .disabled(updates.checking || updates.refreshingCatalog)
+                    if updates.package != nil {
+                        #if WAYPOINT_INTEGRATED
+                        Button("Installation options") { options = true }
+                            .buttonStyle(.borderedProminent).foregroundStyle(.black)
+                        #else
+                        Button("Install with siboot") { updates.install(session) }
+                            .buttonStyle(.borderedProminent).foregroundStyle(.black)
+                            .disabled(updates.checking || updates.installing)
+                        #endif
+                    }
+                    Button("Done") { dismiss() }
+                        .buttonStyle(.bordered)
+                    #if WAYPOINT_INTEGRATED
+                    if updates.package == nil {
+                        Button("More options") { options = true }.font(.footnote)
+                    }
+                    #else
+                    Button("More options") { options = true }.font(.footnote)
+                    #endif
                 }
             }.padding(24).tint(.cyan).controlSize(.large)
         }
         .preferredColorScheme(.dark)
         .interactiveDismissDisabled()
-        .task(id: attempt) {
+        .sheet(isPresented: $options) { UpdateOptions() }
+        .task {
             if controlled { spin = true; return }
             stage = "Checking routes, speeds and timers…"
             spin = true
             defer { busy = false; spin = false }
-            await updates.refreshCatalog()
+            if !updates.refreshingCatalog { await updates.refreshCatalog() }
             stage = ""
-            await updates.check(force: true)
+            if updates.checking {
+                while updates.checking && !Task.isCancelled {
+                    try? await Task.sleep(nanoseconds: 150_000_000)
+                }
+            } else if !Task.isCancelled {
+                await updates.check(force: true)
+            }
         }
     }
 }
